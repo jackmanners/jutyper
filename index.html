@@ -169,12 +169,15 @@ app.cmd('pin',()=>togglePin(cur()));
 app.cmd('delete',()=>rm(app.cur));
 // send: share the note as a .md file (OneDrive, email, Drive...). Falls back to text share, then a download.
 // Sync-free phone capture: save the file into your synced notes folder and it shows up on the computer.
+let lvl=0; // 0 share as file, 1 share as text, 2 download; resets on reload
 app.cmd('send',()=>{
   const n=cur();if(!n.t.trim())return;
   const name=`${slug(app.title(n))} ${new Date().toISOString().slice(0,16).replace('T',' ').replace(':','')}.md`,f=new File([n.t],name,{type:'text/markdown'});
-  const done=()=>{if(!dir){n.s=Date.now();app.save();app.create()}},fail=e=>e.name!='AbortError'&&alert('Send failed: '+e.message);
-  if(navigator.canShare?.({files:[f]}))return navigator.share({files:[f]}).then(done,fail);
-  if(navigator.share)return navigator.share({title:app.title(n),text:n.t}).then(done,fail);
+  const done=()=>{if(!dir){n.s=Date.now();app.save();app.create()}};
+  // a rejected share spends the tap's permission, so step down one level and ask for another tap
+  const fail=e=>{if(e.name=='AbortError')return;if(lvl<2)lvl++;alert(`Sharing failed (${e.name}: ${e.message}). Tap send again to try ${['','as text','as a download'][lvl]}.`)};
+  if(lvl<1&&navigator.canShare?.({files:[f]}))return navigator.share({files:[f]}).then(done,fail);
+  if(lvl<2&&navigator.share)return navigator.share({title:app.title(n),text:n.t}).then(done,fail);
   Object.assign(document.createElement('a'),{href:URL.createObjectURL(f),download:name}).click();done();
 });
 
