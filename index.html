@@ -104,6 +104,10 @@ html,body,#ed,#pv,#bk,#mg{touch-action:pan-y} /* we handle sideways swipes and p
 #pv a.ch{background:var(--line);font:.85em var(--mono);padding:.1em .45em}
 #kb{position:fixed;left:0;right:0;bottom:0;z-index:5;max-width:44rem;margin:auto;display:flex;background:var(--bg);border-top:1px solid var(--fg)}
 #kb span{flex:1;text-align:center;padding:.75rem 0;font:.95rem var(--mono);touch-action:manipulation;user-select:none}#kb span+span{border-left:1px solid var(--line)}#kb span:active{background:var(--hl);color:#111110}
+#bl{padding:.45rem 1.25rem;border-bottom:1px solid var(--line);font:.72rem/1.5 var(--mono);color:var(--dim);max-height:32vh;overflow:auto}
+#bl .bh{cursor:pointer}#bl .m{cursor:pointer;padding:.12rem 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#bl .m:hover{color:var(--fg)}#bl b{color:var(--fg);font-weight:500;margin-right:.7rem}
+#ac{position:fixed;left:0;right:0;z-index:6;max-width:44rem;margin:auto;background:var(--bg);border:1px solid var(--fg);border-width:1px 0;font:.85rem var(--mono);box-shadow:0 6px 18px #0002}
+#ac div{padding:.5rem 1.25rem;border-bottom:1px solid var(--line);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#ac div:last-child{border:0}#ac div.on{background:var(--hl);color:#111110}#ac small{color:var(--dim);margin-left:.8rem;font-size:.75rem}#ac div.on small{color:#111110aa}
 #toc{display:none;font:.72rem/1.35 var(--mono)}
 #toc .e{cursor:pointer;padding:.35rem .6rem;margin-top:.25rem;border-left:3px solid var(--fg);background:var(--line)}
 #toc .e.l1{margin-left:.9rem;border-left:1px solid var(--dim);background:none}#toc .e.l2{margin-left:1.8rem;border-left:1px solid var(--dim);background:none;color:var(--dim)}#toc .e.l3{margin-left:2.7rem;border-left:1px solid var(--line);background:none;color:var(--dim)}
@@ -121,10 +125,12 @@ html,body,#ed,#pv,#bk,#mg{touch-action:pan-y} /* we handle sideways swipes and p
 <div id=bar><span id=t></span><span id=acts><span id=pg hidden><span id=pp>‹</span> <span id=pn>›</span></span><span id=goto hidden>open ↗</span><span id=tb hidden title=sections>≡</span><span id=more>⋯</span></span></div>
 <div id=toc hidden></div>
 <div id=fc hidden></div>
+<div id=bl hidden></div>
 <div id=wrap><div id=hl></div><textarea id=ed spellcheck=false placeholder="Start writing…"></textarea></div>
 <div id=pv></div>
 <div id=pal hidden><div id=box><input id=q placeholder="Find or create…   @ notebooks   &gt; commands" autocomplete=off><ul id=list></ul></div></div>
-<div id=kb hidden><span data-k="[[">[[ ]]</span><span data-k="::">::</span><span data-k="||">||</span><span data-k=">>">&gt;&gt;</span><span data-k="#">#</span><span data-k="-">-</span></div>
+<div id=kb hidden><span data-k="[[">[[ ]]</span><span data-k="::">::</span><span data-k="||">||</span><span data-k=">>">&gt;&gt;</span><span data-k="@">@</span><span data-k="#">#</span><span data-k="-">-</span></div>
+<div id=ac hidden></div>
 <div id=menu hidden></div>
 <div id=mg hidden></div>
 <div id=bk hidden></div><div id=ts hidden></div>
@@ -595,6 +601,110 @@ function moves(){ // a paragraph ending in  >> [[Page#Section]]  moves there and
   fresh.add('mv');setTimeout(()=>{fresh.delete('mv');paint()},1200);sync();
 }
 
+// ---- dates: "@friday " (also tomorrow, dec 20, next week, in 3 days, 2026-12-20) becomes a link to that day, shown with your words:
+// [[2026-12-18|friday]]. The day's page then lists the line (see mentions), so it comes back up when you get there.
+const WD={sun:0,sunday:0,mon:1,monday:1,tue:2,tues:2,tuesday:2,wed:3,weds:3,wednesday:3,thu:4,thur:4,thurs:4,thursday:4,fri:5,friday:5,sat:6,saturday:6};
+const MONTHS=['january','february','march','april','may','june','july','august','september','october','november','december'];
+const monIdx=w=>w.length>=3?MONTHS.findIndex(x=>x.startsWith(w)):-1;
+function when(s,b=new Date()){ // phrase -> YYYY-MM-DD (local), or null. Weekdays and months mean the next one coming.
+  s=s.toLowerCase().trim().replace(/^(on|this) /,'');const nx=/^next /.test(s);s=s.replace(/^next /,'');
+  const d=new Date(b.getFullYear(),b.getMonth(),b.getDate()),add=n=>(d.setDate(d.getDate()+n),ymd(d));let m;
+  if(s=='today')return ymd(d);if(s=='tomorrow'||s=='tmrw')return add(1);if(s=='yesterday')return add(-1);
+  if(nx&&s=='week')return add((8-d.getDay())%7||7);
+  if(nx&&s=='month')return ymd(new Date(d.getFullYear(),d.getMonth()+1,1));
+  if(m=/^(?:in |\+)(\d+) ?(d|days?|w|weeks?|m|months?)$/.exec(s)){const n=+m[1];if(m[2][0]=='m'){d.setMonth(d.getMonth()+n);return ymd(d)}return add(n*(m[2][0]=='w'?7:1))}
+  if(s in WD){
+    const t=new Date(d);t.setDate(d.getDate()+((WD[s]-d.getDay()+7)%7||7));
+    const mon=x=>new Date(x.getFullYear(),x.getMonth(),x.getDate()-((x.getDay()+6)%7)).getTime();
+    if(nx&&mon(t)==mon(d))t.setDate(t.getDate()+7);
+    return ymd(t);
+  }
+  if(m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(s)){const t=new Date(+m[1],m[2]-1,+m[3]);return ymd(t)==s?s:null}
+  if(m=/^(?:([a-z]{3,9}) (\d{1,2})|(\d{1,2}) ([a-z]{3,9}))(?:,? (\d{4}))?$/.exec(s)){
+    const mo=monIdx(m[1]||m[4]),dd=+(m[2]||m[3]);if(mo<0)return null;
+    let y=+m[5]||d.getFullYear(),t=new Date(y,mo,dd);if(t.getMonth()!=mo)return null;
+    if(!m[5]&&t<d)t=new Date(y+1,mo,dd);
+    return ymd(t);
+  }
+  return null;
+}
+function dates(e){ // just typed a space or Enter: if the words after the last @ on that line make a date, turn them into a link
+  const t=ed.value,end=ed.selectionStart-1,s=t.lastIndexOf('\n',end-1)+1,m=/(?:^|\s)@([^@\n]{2,24})$/.exec(t.slice(s,end));
+  const d=m&&when(m[1]);if(!d)return;
+  const a=s+m.index+m[0].length-m[1].length-1;
+  ed.setRangeText(`[[${d}|${m[1].trim()}]]`,a,end,'preserve');sync();
+}
+
+// ---- mentions: lines in other notes that link to this page. On a day that's the reminders you left for it (open by default from
+// today on); on any other page it's the timeline of the days you wrote about it. Collapsed to one quiet line otherwise.
+const lkn=new Map(),lkt=new Map(),bopen={};
+function scanLinks(){
+  for(const id of [...lkn.keys()])if(!app.notes[id]){lkn.delete(id);lkt.delete(id)}
+  for(const[id,n]of Object.entries(app.notes)){
+    if(lkt.get(id)===n.t)continue;lkt.set(id,n.t);const o=[];
+    n.t.split('\n').forEach((l,i)=>{if(!l.startsWith('↪'))for(const m of l.matchAll(/\[\[([^\]|#]+)/g))o.push([m[1].trim().toLowerCase(),i])});
+    lkn.set(id,o);
+  }
+}
+function backs(id){ // [{id,ln}] newest page first
+  scanLinks();const ks=new Set(aka(app.notes[id])),r=[];
+  for(const[k,o]of lkn)if(k!=id){const seen=new Set();for(const[t,i]of o)if(ks.has(t)&&!seen.has(i)){seen.add(i);r.push({id:k,ln:i})}}
+  return r.sort((a,b)=>app.title(app.notes[b.id]).localeCompare(app.title(app.notes[a.id]))||a.ln-b.ln);
+}
+const plainText=l=>l.replace(/\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]/g,(_,a,b)=>b||a).replace(/\[([^\]]*)\]\(fact:[^)]*\)/g,'$1').replace(/^[#>\-*\s]+/,'').slice(0,90);
+function mentions(){
+  const el=$('#bl'),id=app.cur,r=backs(id),t=app.title(cur()),day=DT.test(t),open=bopen[id]??(day&&t>=ymd(new Date()));
+  const lines={},h=r.length?`<div class=bh>↩ ${r.length} mention${r.length>1?'s':''}${open?'':' ▸'}</div>`+(open?r.slice(0,40).map(x=>
+    `<div class=m data-id="${x.id}" data-i=${x.ln}><b>${esc(app.title(app.notes[x.id]))}</b>${esc(plainText((lines[x.id]??=app.notes[x.id].t.split('\n'))[x.ln]))}</div>`).join(''):''):'';
+  if(el.dataset.h!==h)el.dataset.h=el.innerHTML=h;el.hidden=!r.length;
+}
+$('#bl').onclick=e=>{
+  const m=e.target.closest('.m');
+  if(m){app.open(m.dataset.id);at(+m.dataset.i)}
+  else if(e.target.closest('.bh')){const t=app.title(cur());bopen[app.cur]=!(bopen[app.cur]??(DT.test(t)&&t>=ymd(new Date())));mentions()}
+};
+
+// ---- link completion: after [[ a short list of pages (or, after #, the sections of that page) under the title bar / above the keys.
+const AC=$('#ac');let acR=[],acS=0,acAt=0;
+function acRows(q){
+  const h=q.indexOf('#');
+  if(h>=0){
+    const id=noteFor(q.slice(0,h));if(!id)return[];const k=q.slice(h+1).trim().toLowerCase();
+    return heads(app.notes[id].t).filter(x=>x.tx.toLowerCase().includes(k)).slice(0,8).map(x=>({ins:q.slice(0,h)+'#'+x.tx.replace(/[\]|]/g,''),l:x.tx,s:'section'}));
+  }
+  const k=q.trim().toLowerCase();
+  return Object.entries(app.notes).filter(([id])=>id!=app.cur).map(([id,n])=>{
+    const t=app.title(n),a=aka(n);return{n,t,d:DT.test(t),sc:!k?0:a.some(x=>x.startsWith(k))?3:a.some(x=>x.includes(k))?2:0};
+  }).filter(r=>(k?r.sc:1)&&(!r.d||/^\d/.test(k))).sort((a,b)=>b.sc-a.sc||(b.n.p||0)-(a.n.p||0)||b.n.m-a.n.m).slice(0,6)
+    .map(r=>({ins:r.t.replace(/[\]|#]/g,''),l:r.t,s:r.d?'':skim(r.n)}));
+}
+function acHide(){AC.hidden=1;acR=[]}
+function acUpdate(){
+  const t=ed.value,c=ed.selectionStart;if(ed.selectionEnd!=c)return acHide();
+  const s=t.lastIndexOf('\n',c-1)+1,pre=t.slice(s,c),i=pre.lastIndexOf('[[');
+  if(i<0||/[\]|]/.test(pre.slice(i+2)))return acHide();
+  acAt=s+i+2;acR=acRows(pre.slice(i+2));acS=0;
+  if(!acR.length)return acHide();
+  AC.innerHTML=acR.map((r,j)=>`<div data-i=${j} class="${j?'':'on'}">${esc(r.l)}${r.s?`<small>${esc(r.s)}</small>`:''}</div>`).join('');
+  const touch=matchMedia('(hover:none)').matches;AC.style.top=touch?'auto':bar.offsetHeight+'px';AC.style.bottom=touch?(parseFloat(KB.style.bottom)||0)+KB.offsetHeight+'px':'auto';
+  AC.hidden=0;
+}
+function acPick(j){
+  const r=acR[j];if(!r)return;const t=ed.value,c=ed.selectionStart,e=t.slice(c,c+2)==']]'?c+2:c;
+  ed.setRangeText(r.ins+']]',acAt,e,'end');acHide();ed.dispatchEvent(new Event('input'));
+}
+AC.onmousedown=e=>e.preventDefault();
+AC.onclick=e=>{const d=e.target.closest('div');d&&acPick(+d.dataset.i)};
+ed.addEventListener('keydown',e=>{
+  if(AC.hidden)return;
+  if(e.key=='ArrowDown'||e.key=='ArrowUp'){e.preventDefault();acS=(acS+(e.key=='ArrowDown'?1:-1)+acR.length)%acR.length;[...AC.children].forEach((d,j)=>d.classList.toggle('on',j==acS))}
+  else if(e.key=='Enter'||e.key=='Tab'){e.preventDefault();acPick(acS)}
+  else if(e.key=='Escape'){e.stopPropagation();acHide()}
+});
+ed.addEventListener('keyup',e=>{if(!/^(ArrowUp|ArrowDown|Enter|Tab|Escape|Shift|Control|Alt|Meta)$/.test(e.key))acUpdate()});
+ed.addEventListener('click',acUpdate);
+ed.addEventListener('blur',acHide);
+
 // ---- notes
 function open(id){
   const o=cur();if(o)plain();
@@ -624,11 +734,11 @@ function heading(n){ // big serif date (or title) above the page
   const d=new Date(+t.slice(0,4),t.slice(5,7)-1,+t.slice(8,10)),f=o=>d.toLocaleDateString(undefined,o);
   return`<small>${esc(f({month:'long',year:'numeric'}))}</small><span>${esc(f({weekday:'long'}))} ${d.getDate()}</span>`;
 }
-function head(){$('#t').innerHTML=heading(cur());document.title=label(cur());$('#pg').hidden=!DT.test(app.title(cur()));paint();upd();strip();toc()}
+function head(){$('#t').innerHTML=heading(cur());document.title=label(cur());$('#pg').hidden=!DT.test(app.title(cur()));paint();upd();strip();toc();mentions()}
 let tm;
 function sync(){const n=cur();n.t=mask(ed.value);n.m=Date.now();dirty.add(app.cur);head();clearTimeout(tm);tm=setTimeout(app.save,300)}
 let pt;
-ed.oninput=e=>{if(busy)return;SEC.test(ed.value)?secrets():sync();if(e.data==' ')fill();clearTimeout(pt);pt=setTimeout(()=>plain(),1500)};
+ed.oninput=e=>{if(busy)return;SEC.test(ed.value)?secrets():sync();if(e.data==' ')fill();if(e.data==' '||e.inputType=='insertLineBreak')dates();acUpdate();clearTimeout(pt);pt=setTimeout(()=>plain(),1500)};
 function fill(){ // "email:: " on a line whose page already has that detail: drop the value in as plain text, ready to edit
   const t=ed.value,c=ed.selectionStart,s=t.lastIndexOf('\n',c-1)+1,m=/((?:[\p{L}\p{N}_'-]+ )?[\p{L}\p{N}_'-]+):: $/u.exec(t.slice(s,c));
   if(!m||ed.selectionEnd!=c||(t[c]&&t[c]!='\n'))return;
@@ -648,6 +758,7 @@ KB.onclick=e=>{
   if(k=='[['){ed.setRangeText(`[[${sel}]]`,a,b,'end');q=sel?null:a+2}
   else if(k=='||'){ed.setRangeText(sel?`||${sel}||`:'||',a,b,'end')} // opens; tap again to close
   else if(k=='::'){ed.setRangeText(':: ',a,b,'end')}
+  else if(k=='@'){ed.setRangeText('@',a,b,'end')}
   else if(k=='>>'){ed.setRangeText(' >> [[]]',a,b,'end');q=a+6}
   else{ // # cycles the heading level (## ### #### then off); - toggles a list dash
     const l=t.slice(s,(t.indexOf('\n',s)+1||t.length+1)-1),h=/^(#+) /.exec(l);
@@ -969,6 +1080,8 @@ Just type. The first line is the title. Everything saves itself.
 **Details and secrets:** write a detail on a line with a [[link]], like email:: sam@acme.com, and it files itself onto that page as a small chip (the page shows its details at the top; run details to list them all). Wrap a secret in double bars, like ||work gmail: hunter2||, and it is encrypted with a passphrase that is only ever kept in memory. Details travel in sync book; secrets stay encrypted. There is no way to recover a forgotten passphrase. Typing a label and :: and a space on a line with a [[link]] drops in the value you already have for it, as plain text you can edit. On a phone a key bar above the keyboard has the symbols that are awkward to type: links, ::, double bars, >>, heading level and list dash.
 
 **Sections:** each heading is a section. The contents list (right side on a wide screen, the three-line button on a phone) jumps between them, and [[Page#Section]] links straight to one. End a paragraph with >> [[Page#Section]] and it moves there, leaving a pointer behind. A line that is just ![[Page#Section]] shows that section live in the preview.
+
+**Dates and mentions:** type @friday, @tomorrow, @dec 20, @next week or @in 3 days followed by a space and it becomes a link to that day, still reading as your words. Open that day and the line you wrote shows up under the title as a reminder. Every page has the same quiet line listing where else it is mentioned (on a project that is its timeline); tap it to open or close the list. Typing [[ brings up matching pages, and [[Page# brings up that page's sections.
 
 **Looks:** run colors to change the accent, background and text colours.
 
