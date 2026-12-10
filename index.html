@@ -30,6 +30,7 @@ body{display:flex;flex-direction:column;max-width:42rem;margin:auto;padding:env(
 #hl .em{font-style:italic}#hl .cd{background:var(--line)}#hl .cb.on{color:var(--dim)}
 #hl .wl{color:var(--acc);text-decoration:underline;text-decoration-color:var(--hi);text-underline-offset:3px}
 #goto{color:var(--acc);font-size:.8rem}
+#pg{font-size:1.05rem;white-space:nowrap}#pg span{padding:.4rem .5rem;margin:-.4rem -.2rem}
 #pv .props{display:flex;flex-wrap:wrap;gap:.2rem 1.2rem;margin:.4rem 0 1.2rem;color:var(--dim);font:.78rem var(--mono)}#pv .props b{color:var(--acc);font-weight:500}
 #pv{display:none}
 #pv h1,#pv h2,#pv h3{font-family:var(--mono);line-height:1.3;font-weight:600;margin:1.5em 0 .4em}
@@ -55,10 +56,10 @@ body{display:flex;flex-direction:column;max-width:42rem;margin:auto;padding:env(
 #menu div:has(input){display:flex;justify-content:space-between;align-items:center;gap:1.5rem}
 #menu input[type=color]{width:2rem;height:1.4rem;border:0;padding:0;background:none;cursor:pointer}
 </style>
-<div id=bar><span id=t></span><span id=acts><span id=goto hidden>open ↗</span><span id=snd hidden title="export changes">↑</span><span id=more>⋯</span></span></div>
+<div id=bar><span id=t></span><span id=acts><span id=pg hidden><span id=pp>‹</span> <span id=pn>›</span></span><span id=goto hidden>open ↗</span><span id=snd hidden title="export changes">↑</span><span id=more>⋯</span></span></div>
 <div id=wrap><div id=hl></div><textarea id=ed spellcheck=false placeholder="Start writing…"></textarea></div>
 <div id=pv></div>
-<div id=pal hidden><div id=box><input id=q placeholder="Find or create…  ( &gt; for commands )" autocomplete=off><ul id=list></ul></div></div>
+<div id=pal hidden><div id=box><input id=q placeholder="Find or create…   @ notebooks   &gt; commands" autocomplete=off><ul id=list></ul></div></div>
 <div id=menu hidden></div>
 <script>
 const $=s=>document.querySelector(s),ed=$('#ed'),hlEl=$('#hl'),pv=$('#pv'),bar=$('#bar'),P=$('#pal'),I=$('#q'),L=$('#list'),M=$('#menu');
@@ -150,6 +151,18 @@ function step(n){ // previous/next day relative to the open daily note (or today
   const m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(app.title(cur()))||/^(\d{4})-(\d\d)-(\d\d)$/.exec(day);
   go(ymd(new Date(+m[1],m[2]-1,+m[3]+n)));
 }
+
+// ---- notebooks: a month of daily notes is a notebook, and the days are its pages. Derived from titles, so nothing is stored
+// and Obsidian-style vaults of YYYY-MM-DD.md files work as they are. Notes with other titles are loose pages.
+const DT=/^(\d{4}-\d\d)-(\d\d)$/;
+const dated=()=>Object.entries(app.notes).map(([id,n])=>[id,DT.exec(app.title(n))]).filter(x=>x[1]).sort((a,b)=>a[1][0]<b[1][0]?-1:1);
+const wd=t=>new Date(+t.slice(0,4),t.slice(5,7)-1,+t.slice(8,10)).toLocaleDateString(undefined,{weekday:'short'}).toLowerCase();
+function page(d){ // flick to the previous/next page that exists
+  const p=dated(),i=p.findIndex(x=>x[0]==app.cur),j=i<0?p.length-1:i+d;
+  if(p[j])open(p[j][0]);
+}
+function label(n){const t=app.title(n),m=DT.exec(t);return m?`${m[1]} / ${wd(t)} ${m[2]}`:t} // "2026-12 / thu 10"
+const skim=n=>(n.t.split('\n').slice(1).find(l=>l.trim()&&l!='---')||'').replace(/^[#>\-*\s]+/,'').slice(0,90);
 
 // ---- search: an inverted index (word -> note -> count), brought up to date on each search by comparing note text.
 // ponytail: prefix matching scans the vocabulary (fine to tens of thousands of notes); no stemming or typo tolerance.
@@ -260,7 +273,7 @@ function del(id){
 }
 const rm=id=>confirm(`Delete "${app.title(app.notes[id])}"?${dir?' It moves to the .trash folder.':''}`)&&del(id);
 function togglePin(n){n.p=!n.p;if(n.f){pins[n.f]=n.p;store.pins=JSON.stringify(pins)}app.save()}
-function head(){$('#t').textContent=document.title=app.title(cur());paint();upd();$('#snd').hidden=!!dir||!changed().length}
+function head(){$('#t').textContent=document.title=label(cur());$('#pg').hidden=!DT.test(app.title(cur()));paint();upd();$('#snd').hidden=!!dir||!changed().length}
 let tm;
 function sync(){const n=cur();n.t=ed.value;n.m=Date.now();dirty.add(app.cur);head();clearTimeout(tm);tm=setTimeout(app.save,300)}
 ed.oninput=sync;
@@ -294,6 +307,12 @@ function ctx(el,fn){
 }
 ctx(bar,(e,x,y)=>app.menu(x,y,Object.entries(app.cmds)));
 bar.onclick=e=>{if(bar.lp)return bar.lp=0;pal()};
+for(const[b,d]of[['#pp',-1],['#pn',1]])$(b).onclick=e=>{e.stopPropagation();page(d)};
+let sx,sy; // swipe the title bar or the preview sideways to flick between days
+for(const el of[bar,pv]){
+  el.addEventListener('touchstart',e=>{sx=e.touches[0].clientX;sy=e.touches[0].clientY},{passive:true});
+  el.addEventListener('touchend',e=>{const t=e.changedTouches[0],dx=t.clientX-sx;if(Math.abs(dx)>70&&Math.abs(t.clientY-sy)<40)page(dx>0?-1:1)});
+}
 $('#snd').onclick=e=>{e.stopPropagation();exportNotes()};
 $('#more').onclick=e=>{e.stopPropagation();const r=e.target.getBoundingClientRect();app.menu(r.left,r.bottom,Object.entries(app.cmds))};
 
@@ -303,6 +322,14 @@ function pal(){P.hidden=0;I.value='';I.focus();list()}
 function list(){
   const q=I.value.trim().toLowerCase();
   if(q[0]=='>')rows=Object.keys(app.cmds).filter(k=>k.includes(q.slice(1).trim())).map(k=>({l:k,go:app.cmds[k]}));
+  else if(q[0]=='@'){ // notebooks: @ lists months, @2026-12 lists that month's pages
+    const a=q.slice(1).trim(),p=dated();
+    if(/^\d{4}-\d\d$/.test(a))rows=p.filter(x=>x[1][1]==a).reverse().map(([id,m])=>({l:`${m[2]} ${wd(m[0])}`,s:skim(app.notes[id]),id,go:()=>app.open(id)}));
+    else{
+      const by={};for(const[,m]of p)by[m[1]]=(by[m[1]]||0)+1;
+      rows=Object.keys(by).filter(k=>k.includes(a)).reverse().map(k=>({l:`${k}  ·  ${by[k]} page${by[k]>1?'s':''}`,stay:1,go:()=>{I.value='@'+k;list()}}));
+    }
+  }
   else{
     const row=(id,n,s,ln)=>({l:(n.p?'★ ':'')+(n.t.includes('<<<<<<< this device')?'⚠ ':'')+app.title(n),s,id,go:()=>{app.open(id);at(ln)}});
     rows=(q?search(q).map(r=>row(r.id,r.n,r.s,r.ln)):Object.entries(app.notes)
@@ -312,7 +339,7 @@ function list(){
   sel=0;draw();
 }
 const draw=()=>L.innerHTML=rows.map((r,i)=>`<li data-i=${i} class="${i==sel?'on':''}">${esc(r.l)}${r.s?`<small>${esc(r.s)}</small>`:''}</li>`).join('');
-const run=r=>{if(r){P.hidden=1;r.go()}};
+const run=r=>{if(r){if(!r.stay)P.hidden=1;r.go()}};
 I.oninput=list;
 I.onkeydown=e=>{
   if(e.key=='ArrowDown'||e.key=='ArrowUp'){e.preventDefault();sel=(sel+(e.key=='ArrowDown'?1:-1)+rows.length)%rows.length||0;draw()}
@@ -327,11 +354,13 @@ ctx(L,(e,x,y)=>{
 addEventListener('keydown',e=>{
   const m=e.ctrlKey||e.metaKey;
   if(m&&e.key=='k'){e.preventDefault();pal()}
+  else if(e.altKey&&(e.key=='ArrowLeft'||e.key=='ArrowRight')){e.preventDefault();page(e.key=='ArrowLeft'?-1:1)}
   else if(m&&e.key=='e'){e.preventDefault();app.cmds.preview()}
   else if(e.key=='Escape'){if(!P.hidden||!M.hidden)P.hidden=M.hidden=1;else if(app.prev)view(0)}
 });
 
 // ---- commands (plugins add more via app.cmd)
+app.cmd('notebooks',()=>{pal();I.value='@'+(DT.exec(app.title(cur()))?.[1]||'');list()});
 app.cmd('today',today);
 app.cmd('previous day',()=>step(-1));
 app.cmd('next day',()=>step(1));
