@@ -1,0 +1,193 @@
+<!doctype html>
+<meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>notes</title>
+<link rel=manifest href=manifest.json>
+<style>
+:root{--bg:#fff;--fg:#222;--dim:#999;--line:#0001;--acc:#3b82f6}
+@media(prefers-color-scheme:dark){:root{--bg:#161616;--fg:#ddd;--line:#fff2}}
+[hidden]{display:none!important}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,sans-serif}
+body{display:flex;flex-direction:column;max-width:46rem;margin:auto}
+#bar{display:flex;justify-content:space-between;gap:1rem;padding:.7rem 1rem;color:var(--dim);cursor:pointer;user-select:none}
+#t{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#ed,#pv{flex:1;margin:0;padding:0 1rem 40vh;border:0;outline:0;background:none;color:inherit;font:inherit;resize:none;overflow:auto}
+#ed{font-family:ui-monospace,Consolas,monospace;font-size:.95rem}
+#pv{display:none}
+#pv h1,#pv h2,#pv h3{line-height:1.2}
+#pv code,#pv pre{background:var(--line);border-radius:4px}
+#pv code{padding:.1em .3em}#pv pre{padding:.7rem;overflow:auto}
+#pv a{color:var(--acc)}#pv ul{padding-left:1.4rem}#pv li:has(input){list-style:none;margin-left:-1.4rem}
+#pv blockquote{margin:0;padding-left:1rem;border-left:3px solid var(--line);color:var(--dim)}
+#pal{position:fixed;inset:0;background:#0006;padding-top:10vh}
+#box{width:min(34rem,92vw);margin:auto;background:var(--bg);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+#q{width:100%;padding:.8rem 1rem;border:0;border-bottom:1px solid var(--line);outline:0;background:none;color:inherit;font:inherit}
+#list{list-style:none;margin:0;padding:0;max-height:55vh;overflow:auto}
+#list li{padding:.5rem 1rem;cursor:pointer}#list li.on{background:var(--line)}
+#menu{position:fixed;z-index:9;min-width:9rem;background:var(--bg);border:1px solid var(--line);border-radius:8px;box-shadow:0 4px 20px #0004}
+#menu div{padding:.5rem 1rem;cursor:pointer}#menu div:hover{background:var(--line)}
+</style>
+<div id=bar><span id=t></span><span id=more>⋯</span></div>
+<textarea id=ed spellcheck=false placeholder="Type…"></textarea>
+<div id=pv></div>
+<div id=pal hidden><div id=box><input id=q placeholder="Find or create…  (&gt; for commands)" autocomplete=off><ul id=list></ul></div></div>
+<div id=menu hidden></div>
+<script>
+const $=s=>document.querySelector(s),ed=$('#ed'),pv=$('#pv'),bar=$('#bar'),P=$('#pal'),I=$('#q'),L=$('#list'),M=$('#menu');
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const app=window.app={
+  notes:JSON.parse(localStorage.notes||'{}'),cur:localStorage.cur,cmds:{},prev:0,
+  cmd:(k,f)=>app.cmds[k]=f,
+  save:()=>localStorage.notes=JSON.stringify(app.notes),
+  title:n=>n.t.split('\n')[0].replace(/^#+\s*/,'').trim()||'untitled',
+  md,menu,open,create,del,view,
+};
+const cur=()=>app.notes[app.cur];
+
+// ---- markdown (ponytail: line-based, no nesting/numbered lists/tables; swap app.md to upgrade)
+function md(t){
+  const out=[];let code=0,list=0;
+  const inl=s=>esc(s).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\*(.+?)\*/g,'<i>$1</i>')
+    .replace(/\[\[(.+?)\]\]/g,'<a href=# data-w="$1">$1</a>').replace(/\[(.+?)\]\((https?:[^)\s]+)\)/g,'<a href="$2" target=_blank rel=noopener>$1</a>');
+  t.split('\n').forEach((l,i)=>{
+    if(/^```/.test(l)){out.push(code?'</pre>':'<pre>');code=!code;return}
+    if(code){out.push(esc(l));return}
+    const li=/^\s*[-*]\s+(.*)/.exec(l);
+    if(!li!=!list){out.push(li?'<ul>':'</ul>');list=!!li}
+    let m;
+    if(li)out.push((m=/^\[( |x)\]\s(.*)/.exec(li[1]))?`<li><input type=checkbox data-l=${i} ${m[1]=='x'?'checked':''}>${inl(m[2])}</li>`:`<li>${inl(li[1])}</li>`);
+    else if(m=/^(#{1,6})\s+(.*)/.exec(l))out.push(`<h${m[1].length}>${inl(m[2])}</h${m[1].length}>`);
+    else if(m=/^>\s?(.*)/.exec(l))out.push(`<blockquote>${inl(m[1])}</blockquote>`);
+    else if(/^---+$/.test(l))out.push('<hr>');
+    else if(l.trim())out.push(`<p>${inl(l)}</p>`);
+  });
+  return out.join('\n')+(list?'</ul>':'')+(code?'</pre>':'');
+}
+
+// ---- notes
+function open(id){
+  const o=cur();
+  if(o&&app.cur!=id&&!o.t.trim())delete app.notes[app.cur];
+  app.cur=localStorage.cur=id;ed.value=cur().t;head();view(0);app.save();
+}
+function create(t=''){
+  const id=Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+  app.notes[id]={t,m:Date.now()};open(id);ed.setSelectionRange(t.length,t.length);return id;
+}
+function del(id){
+  delete app.notes[id];
+  if(id==app.cur){const n=Object.keys(app.notes).sort((a,b)=>app.notes[b].m-app.notes[a].m)[0];n?open(n):create()}
+  app.save();if(!P.hidden)list();
+}
+const rm=id=>confirm(`Delete "${app.title(app.notes[id])}"?`)&&del(id);
+function head(){$('#t').textContent=document.title=app.title(cur())}
+let tm;
+function sync(){cur().t=ed.value;cur().m=Date.now();head();clearTimeout(tm);tm=setTimeout(app.save,300)}
+ed.oninput=sync;
+addEventListener('visibilitychange',()=>{clearTimeout(tm);app.save()});
+function view(on){
+  app.prev=on;pv.style.display=on?'block':'none';ed.style.display=on?'none':'block';
+  if(on)pv.innerHTML=app.md(ed.value);else ed.focus();
+}
+pv.onclick=e=>{
+  const t=e.target;
+  if(t.dataset.l){const ls=ed.value.split('\n');ls[t.dataset.l]=ls[t.dataset.l].replace(/\[( |x)\]/,t.checked?'[x]':'[ ]');ed.value=ls.join('\n');sync()}
+  else if(t.dataset.w){e.preventDefault();const w=t.dataset.w.toLowerCase();
+    const id=Object.keys(app.notes).find(i=>app.title(app.notes[i]).toLowerCase()==w);id?open(id):create(`# ${t.dataset.w}\n\n`)}
+  else if(t.tagName!='A')view(0);
+};
+
+// ---- menu + long-press (right-click on desktop, long-press on touch)
+function menu(x,y,items){
+  M.replaceChildren(...items.map(([l,f])=>Object.assign(document.createElement('div'),{textContent:l,onclick:()=>{M.hidden=1;f()}})));
+  M.hidden=0;M.style.left=Math.max(0,Math.min(x,innerWidth-170))+'px';M.style.top=Math.max(0,Math.min(y,innerHeight-items.length*38-8))+'px';
+}
+addEventListener('pointerdown',e=>{if(!M.contains(e.target))M.hidden=1},true);
+function ctx(el,fn){
+  let t;
+  el.addEventListener('contextmenu',e=>{e.preventDefault();fn(e,e.clientX,e.clientY)});
+  el.addEventListener('pointerdown',e=>{el.lp=0;if(e.pointerType!='mouse')t=setTimeout(()=>{el.lp=1;fn(e,e.clientX,e.clientY)},500)});
+  ['pointerup','pointermove','pointercancel'].forEach(k=>el.addEventListener(k,()=>clearTimeout(t)));
+}
+ctx(bar,(e,x,y)=>app.menu(x,y,Object.entries(app.cmds)));
+bar.onclick=e=>{if(bar.lp)return bar.lp=0;pal()};
+$('#more').onclick=e=>{e.stopPropagation();const r=e.target.getBoundingClientRect();app.menu(r.left,r.bottom,Object.entries(app.cmds))};
+
+// ---- switcher / command palette
+let sel=0,rows=[];
+function pal(){P.hidden=0;I.value='';I.focus();list()}
+function list(){
+  const q=I.value.trim().toLowerCase();
+  if(q[0]=='>')rows=Object.keys(app.cmds).filter(k=>k.includes(q.slice(1).trim())).map(k=>({l:k,go:app.cmds[k]}));
+  else{
+    rows=Object.entries(app.notes).filter(([,n])=>!q||n.t.toLowerCase().includes(q))
+      .sort((a,b)=>(b[1].p||0)-(a[1].p||0)||b[1].m-a[1].m).map(([id,n])=>({l:(n.p?'★ ':'')+app.title(n),id,go:()=>app.open(id)}));
+    if(q&&!rows.some(r=>r.l.toLowerCase()==q))rows.push({l:'+ '+I.value.trim(),go:()=>app.create(`# ${I.value.trim()}\n\n`)});
+  }
+  sel=0;draw();
+}
+const draw=()=>L.innerHTML=rows.map((r,i)=>`<li data-i=${i} class="${i==sel?'on':''}">${esc(r.l)}</li>`).join('');
+const run=r=>{if(r){P.hidden=1;r.go()}};
+I.oninput=list;
+I.onkeydown=e=>{
+  if(e.key=='ArrowDown'||e.key=='ArrowUp'){e.preventDefault();sel=(sel+(e.key=='ArrowDown'?1:-1)+rows.length)%rows.length||0;draw()}
+  else if(e.key=='Enter')run(rows[sel]);
+};
+P.onclick=e=>{if(e.target==P)P.hidden=1};
+L.onclick=e=>{if(L.lp)return L.lp=0;run(rows[e.target.closest('li')?.dataset.i])};
+ctx(L,(e,x,y)=>{
+  const id=rows[e.target.closest('li')?.dataset.i]?.id;if(!id)return;const n=app.notes[id];
+  app.menu(x,y,[[n.p?'unpin':'pin',()=>{n.p=!n.p;app.save();list()}],['delete',()=>rm(id)]]);
+});
+addEventListener('keydown',e=>{
+  const m=e.ctrlKey||e.metaKey;
+  if(m&&e.key=='k'){e.preventDefault();pal()}
+  else if(m&&e.key=='e'){e.preventDefault();app.cmds.preview()}
+  else if(e.key=='Escape'){if(!P.hidden||!M.hidden)P.hidden=M.hidden=1;else if(app.prev)view(0)}
+});
+
+// ---- commands (plugins add more via app.cmd)
+app.cmd('new',()=>app.create());
+app.cmd('preview',()=>app.view(!app.prev));
+app.cmd('pin',()=>{cur().p=!cur().p;app.save()});
+app.cmd('delete',()=>rm(app.cur));
+app.cmd('export',()=>{const a=Object.assign(document.createElement('a'),{href:URL.createObjectURL(new Blob([JSON.stringify(app.notes)])),download:'notes.json'});a.click()});
+app.cmd('import',()=>{const f=Object.assign(document.createElement('input'),{type:'file',onchange:async()=>{
+  try{for(const[id,n]of Object.entries(JSON.parse(await f.files[0].text())))if(!app.notes[id]||app.notes[id].m<n.m)app.notes[id]=n}catch(e){alert('Bad file: '+e.message)}
+  app.save();app.open(app.cur)}});f.click()});
+
+// ---- boot: any note titled "*.js" runs at startup. Open with #safe to skip them.
+if(location.hash!='#safe')Object.values(app.notes).filter(n=>/\.js$/i.test(app.title(n))).forEach(n=>{
+  try{new Function('app',n.t)(app)}catch(e){alert(app.title(n)+': '+e.message)}});
+if(!cur()){
+  const n=Object.keys(app.notes).sort((a,b)=>app.notes[b].m-app.notes[a].m)[0];
+  n?(app.cur=n):app.create(`# Welcome
+
+Just type. The first line is the title. Everything saves itself.
+
+- **Tap the title** (or Ctrl+K) to jump between notes or create one
+- Type > in that box to run commands
+- Right-click / long-press the title or a note for a menu
+- Ctrl+E previews; tap the preview to go back to editing
+- Link notes with [[Welcome]]; checkboxes toggle in preview
+- [ ] like this one
+
+**Extend it:** make a note whose first line is a JS comment ending in .js, e.g. // hello.js, and write code below. It runs at startup with the app object:
+
+app.cmd('hello', () => alert('hi'))
+
+Open the page with #safe on the end if a plugin breaks it. Use the export / import commands to move notes between devices.
+`);
+}
+open(app.cur);
+navigator.storage?.persist?.();
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js');
+
+// self-check: open with #test, expect "md ok" in console
+if(location.hash=='#test'){
+  const h=md('# Hi <b>\n- [x] **a**\n- [[w]]');
+  console.assert(h.includes('<h1>Hi &lt;b&gt;</h1>')&&h.includes('data-l=1 checked')&&h.includes('<b>a</b>')&&h.includes('data-w="w"')&&h.endsWith('</ul>'),h);
+  console.log('md ok');
+}
+</script>
