@@ -3,43 +3,43 @@
 <meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>jutyper</title>
 <link rel=manifest href=manifest.json>
-<meta name=theme-color content="#fbfbfa" media="(prefers-color-scheme:light)">
-<meta name=theme-color content="#111113" media="(prefers-color-scheme:dark)">
+<meta name=theme-color content="#f2f1ed" media="(prefers-color-scheme:light)">
+<meta name=theme-color content="#2a2d34" media="(prefers-color-scheme:dark)">
 <style>
-:root{--bg:#fbfbfa;--fg:#26272b;--dim:#9a9ca3;--line:#0000000f;--acc:#5b5ff0;--hi:#5b5ff01a}
-@media(prefers-color-scheme:dark){:root{--bg:#111113;--fg:#dcdce0;--dim:#6b6d75;--line:#ffffff14;--acc:#8b8ff5;--hi:#8b8ff524}}
+:root{--bg:#f2f1ed;--fg:#34373e;--dim:#8d9099;--line:#00000012;--acc:#5f72b8;--hi:#5f72b81c;--mono:ui-monospace,"SF Mono","Cascadia Code","JetBrains Mono",Menlo,Consolas,"Roboto Mono","DejaVu Sans Mono",monospace}
+@media(prefers-color-scheme:dark){:root{--bg:#2a2d34;--fg:#c8ccd4;--dim:#7f8590;--line:#ffffff14;--acc:#8fa3d8;--hi:#8fa3d826}}
 [hidden]{display:none!important}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);font:17px/1.75 system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
 body{display:flex;flex-direction:column;max-width:42rem;margin:auto;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 ::selection{background:var(--hi)}
-#bar{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1rem 1.5rem .5rem;color:var(--dim);font-size:.8rem;letter-spacing:.02em;cursor:pointer;user-select:none;transition:color .2s}
+#bar{font-family:var(--mono);display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1rem 1.5rem .5rem;color:var(--dim);font-size:.75rem;cursor:pointer;user-select:none;transition:color .2s}
 #bar:hover{color:var(--fg)}
 #t{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #acts{display:flex;gap:1.2rem;align-items:center}
 #acts span{padding:.4rem .5rem;margin:-.4rem -.5rem}
 #snd{color:var(--acc);font-size:1.05rem}
 #ed,#pv{flex:1;margin:0;padding:.5rem 1.5rem 40vh;border:0;outline:0;background:none;color:inherit;font:inherit;resize:none;overflow:auto;caret-color:var(--acc);scrollbar-width:thin;scrollbar-color:var(--line) transparent}
-#ed::placeholder{color:var(--dim)}
+#ed{font:15.5px/1.75 var(--mono)}#ed::placeholder{color:var(--dim)}
 #pv{display:none}
-#pv h1,#pv h2,#pv h3{line-height:1.25;font-weight:650;letter-spacing:-.01em;margin:1.5em 0 .4em}
-#pv h1{font-size:1.75rem;margin-top:.3em}#pv h2{font-size:1.35rem}#pv h3{font-size:1.1rem}
+#pv h1,#pv h2,#pv h3{font-family:var(--mono);line-height:1.3;font-weight:600;margin:1.5em 0 .4em}
+#pv h1{font-size:1.5rem;margin-top:.3em}#pv h2{font-size:1.2rem}#pv h3{font-size:1.05rem}
 #pv p{margin:.6em 0}#pv hr{border:0;border-top:1px solid var(--line);margin:1.5em 0}
-#pv code,#pv pre{background:var(--line);border-radius:6px;font:.88em ui-monospace,Consolas,monospace}
+#pv code,#pv pre{background:var(--line);border-radius:6px;font:.88em var(--mono)}
 #pv code{padding:.15em .4em}#pv pre{padding:.9rem 1rem;overflow:auto;line-height:1.5}
 #pv a{color:var(--acc);text-decoration:none;border-bottom:1px solid var(--hi)}
 #pv ul{padding-left:1.3rem}#pv li:has(input){list-style:none;margin-left:-1.3rem}
 #pv input[type=checkbox]{accent-color:var(--acc);margin-right:.6rem;transform:scale(1.15)}
 #pv blockquote{margin:.6em 0;padding-left:1rem;border-left:3px solid var(--acc);color:var(--dim)}
 #pal{position:fixed;inset:0;background:#0000004d;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);padding-top:12vh;animation:f .12s}
-#box{width:min(34rem,92vw);margin:auto;background:var(--bg);border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:0 20px 60px #0006;animation:u .14s}
+#box{width:min(34rem,92vw);margin:auto;background:var(--bg);border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:0 20px 60px #0005;animation:u .14s}
 @keyframes f{from{opacity:0}}@keyframes u{from{opacity:0;transform:translateY(6px) scale(.98)}}
 #q{width:100%;padding:1rem 1.2rem;border:0;border-bottom:1px solid var(--line);outline:0;background:none;color:inherit;font:inherit;font-size:1rem}
 #q::placeholder{color:var(--dim)}
 #list{list-style:none;margin:0;padding:.3rem;max-height:55vh;overflow:auto}
 #list li{padding:.5rem .9rem;border-radius:8px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.95rem;line-height:1.5}
 #list li:hover{background:var(--line)}#list li.on{background:var(--hi)}
-#menu{position:fixed;z-index:9;min-width:9.5rem;padding:.3rem;background:var(--bg);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 40px #0006;animation:u .12s}
+#menu{position:fixed;z-index:9;min-width:9.5rem;padding:.3rem;background:var(--bg);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 40px #0005;animation:u .12s}
 #menu div{padding:.5rem .9rem;border-radius:8px;cursor:pointer;font-size:.95rem}#menu div:hover{background:var(--hi)}
 </style>
 <div id=bar><span id=t></span><span id=acts><span id=snd hidden title=send>↑</span><span id=more>⋯</span></span></div>
