@@ -42,15 +42,16 @@ html,body,#ed,#pv,#bk,#mg{touch-action:pan-y} /* we handle sideways swipes and p
 #bk .bh small{display:block;font:.68rem var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
 #bk .bh b{display:block;font:500 3.6rem/1 var(--sans);letter-spacing:-.05em;margin:.15rem 0 .3rem}#bk .bh span{font:.72rem var(--mono);color:var(--dim)}
 #bk .shelf,#bk .pages{display:flex;gap:3px;overflow-x:auto;touch-action:pan-x;scrollbar-width:none;padding:0 50vw;margin:auto 0}
-#bk .shelf{align-items:flex-end;border-bottom:1px solid var(--fg);scroll-snap-type:x proximity}
-.spine{flex:none;width:var(--w);height:var(--h);display:flex;justify-content:space-between;align-items:center;writing-mode:vertical-rl;padding:.7rem 0;background:color-mix(in srgb,var(--fg) var(--g,100%),var(--bg));color:var(--bg);font-size:.72rem;letter-spacing:.06em;cursor:pointer;scroll-snap-align:center;transition:transform .2s var(--ease),background .2s}
-.spine i{font-style:normal;opacity:.6}.spine span{font-weight:500}
-.dd{writing-mode:horizontal-tb;display:flex;flex-direction:column;gap:.5px;width:calc(var(--w) - 18px)}.dd s{height:1.5px;background:currentColor;opacity:.22}.dd s.on{opacity:1;height:2px}
-.spine.o{background:none;color:var(--fg);box-shadow:inset 0 0 0 1px var(--fg)}
-.spine.p{background-image:radial-gradient(color-mix(in srgb,var(--bg) 45%,transparent) 1px,transparent 1.6px);background-size:6px 6px}
+#bk .shelf{align-items:flex-end;padding-top:1.6rem;border-bottom:5px solid color-mix(in srgb,var(--fg) 20%,transparent);scroll-snap-type:x proximity}
+.spine{position:relative;flex:none;width:var(--w);height:var(--h);display:flex;justify-content:space-between;align-items:center;writing-mode:vertical-rl;padding:30px 0 24px;border-radius:3px 3px 1px 1px;background-color:color-mix(in srgb,var(--c) 86%,var(--bg));background-image:linear-gradient(90deg,#00000026,#0000 16%,#ffffff14 40%,#0000 62%,#0000002e);cursor:pointer;scroll-snap-align:center;transition:transform .2s var(--ease)}
+.spine::before,.spine::after{content:"";position:absolute;left:0;right:0;height:4px;border-block:1px solid #e3d3a36b}.spine::before{top:14px}.spine::after{bottom:14px}
+.spine span{background:#efe7d3;color:#3a352d;padding:.45rem .22rem;font:500 .7rem var(--mono);letter-spacing:.08em;border-radius:1px}
+.spine i{font:normal .66rem var(--mono);color:#e3d3a3}
+.spine.v1 span{background:none;color:#efe7d3}.spine.v2 span{background:#2b2723;color:#e3d3a3}
+.bm{position:absolute;top:-7px;left:50%;margin-left:-3px;width:6px;height:22px;background:var(--hl)}
 .yl{flex:none;align-self:flex-end;writing-mode:vertical-rl;transform:rotate(180deg);font:.72rem var(--mono);letter-spacing:.2em;color:var(--dim);margin:0 .5rem 0 1.2rem}.yl:first-child{margin-left:0}
-.spine.loose{background:none;color:var(--dim);outline:1px dashed var(--dim);outline-offset:-1px}
-.spine.cur{background:var(--hl);color:#111110;transform:translateY(-12px)}.spine:hover{transform:translateY(-6px)}
+.spine.loose{background:none;color:var(--dim);outline:1px dashed var(--dim);outline-offset:-1px}.spine.loose::before,.spine.loose::after{display:none}.spine.loose span{background:none;color:var(--dim);padding:0}.spine.loose i{color:var(--dim)}
+.spine.cur{transform:translateY(-12px)}.spine:hover{transform:translateY(-6px)}
 #bk .pages{gap:.6rem;align-items:flex-start;scroll-snap-type:x proximity}#bk .pages small{color:var(--dim)}
 .pg{flex:none;display:flex;flex-direction:column;width:9.5rem;height:calc(11rem + var(--l,0)*8rem);padding:.5rem .75rem .6rem;border:1px solid var(--fg);border-top:6px solid var(--fg);background:var(--bg);overflow:hidden;cursor:pointer;scroll-snap-align:center;transition:transform .2s var(--ease)}
 .pg:hover{transform:translateY(-4px)}
@@ -228,14 +229,14 @@ function book(lv,ym){
   for(const x of p)(by[x[1][1]]??=[]).push(x);
   const words=n=>(n.t.match(/\S+/g)||[]).length,pl=(n,w)=>`${n} ${w}${n==1?'':'s'}`;
   const hd=(a,b,c,up)=>`<div class=bh${up?' data-up':''}><small>${a}</small><b>${b}</b><span>${c}</span></div>`;
-  if(lv==2){ // the shelf: a spine per month. Width = pages written; the ticks show which days you wrote on
+  if(lv==2){ // the shelf: a spine per month. Width = pages written
     const ks=Object.keys(by).sort(),cm=DT.exec(app.title(cur()))?.[1]||day.slice(0,7);
     BK.innerHTML=hd('bookshelf',pl(ks.length,'book'),pl(p.length,'page')+(loose.length?` · ${loose.length} loose`:''))+
       `<div class=shelf><div class="spine loose" data-m=loose style="--w:34px;--h:9rem"><span>loose</span><i>${loose.length}</i></div>`+
       ks.map((k,i)=>{
-        const[y,m]=k.split('-').map(Number),days=new Set(by[k].map(x=>+x[1][2])),n=new Date(y,m,0).getDate();
+        const[y,m]=k.split('-').map(Number);
         return(!i||k.slice(0,4)!=ks[i-1].slice(0,4)?`<div class=yl>${k.slice(0,4)}</div>`:'')+
-          `<div class="spine${k==cm?' cur':''}${['',' o',' p'][m%3]}" data-m=${k} style="--w:${Math.min(72,34+by[k].length*3)}px;--h:${11+m%4*.7}rem;--g:${[100,82,66,52][m%4]}%"><span>${k}</span><div class=dd>${Array.from({length:n},(_,d)=>`<s${days.has(d+1)?' class=on':''}></s>`).join('')}</div><i>${by[k].length}</i></div>`;
+          `<div class="spine v${m%3}${k==cm?' cur':''}" data-m=${k} style="--w:${Math.min(72,34+by[k].length*3)}px;--h:${11+m%4*.7}rem;--c:${['#8c4a3f','#5f7563','#4e6479','#a38a4f','#75695f','#46595a'][(m+y%2*3)%6]}">${k==cm?'<u class=bm></u>':''}<span>${k}</span><i>${by[k].length}</i></div>`;
       }).join('')+'</div>';
   }else{ // an open book: page cards hang from a rule; taller = more written, gaps = days you skipped
     const items=ym=='loose'?loose.sort((a,b)=>a[1].m-b[1].m).slice(-200):(by[ym]||[]).map(([id])=>[id,app.notes[id]]);
