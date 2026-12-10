@@ -49,6 +49,7 @@ body{display:flex;flex-direction:column;max-width:42rem;margin:auto;padding:env(
 #list{list-style:none;margin:0;padding:.3rem;max-height:55vh;overflow:auto}
 #list li{padding:.5rem .9rem;border-radius:8px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.95rem;line-height:1.5}
 #list li:hover{background:var(--line)}#list li.on{background:var(--hi)}
+#list small{color:var(--dim);margin-left:.8rem;font-size:.8rem}
 #menu{position:fixed;z-index:9;min-width:9.5rem;padding:.3rem;background:var(--bg);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 40px #0005;animation:u .12s}
 #menu div{padding:.5rem .9rem;border-radius:8px;cursor:pointer;font-size:.95rem}#menu div:hover{background:var(--hi)}
 #menu div:has(input){display:flex;justify-content:space-between;align-items:center;gap:1.5rem}
@@ -131,9 +132,63 @@ function go(target,heading){ // follow [[target#heading]]: open the note (matchi
   const w=target.trim().toLowerCase(),id=Object.keys(app.notes).find(i=>aka(app.notes[i]).includes(w));
   id?open(id):create(`# ${target.trim()}\n\n`);
   if(id&&heading){
-    const hd=heading.trim().toLowerCase(),ls=ed.value.split('\n'),i=ls.findIndex(l=>/^#{1,6}\s/.test(l)&&l.replace(/^#+\s*/,'').trim().toLowerCase()==hd);
-    if(i>=0&&hlEl.children[i]){ed.scrollTop=hlEl.children[i].offsetTop-16;hlEl.scrollTop=ed.scrollTop;const p=ls.slice(0,i).join('\n').length+(i?1:0);ed.setSelectionRange(p,p)}
+    const hd=heading.trim().toLowerCase();
+    at(ed.value.split('\n').findIndex(l=>/^#{1,6}\s/.test(l)&&l.replace(/^#+\s*/,'').trim().toLowerCase()==hd));
   }
+}
+function at(i){ // put the caret on line i of the open note and scroll it into view
+  if(i<0||!hlEl.children[i])return;
+  ed.scrollTop=hlEl.children[i].offsetTop-16;hlEl.scrollTop=ed.scrollTop;
+  const p=ed.value.split('\n').slice(0,i).join('\n').length+(i?1:0);ed.setSelectionRange(p,p);
+}
+
+// ---- daily notes: one note per day titled YYYY-MM-DD (so [[2026-12-10]] links work); the app opens on today's.
+const ymd=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+let day=ymd(new Date());
+function today(){go(day=ymd(new Date()));ed.setSelectionRange(ed.value.length,ed.value.length)}
+function step(n){ // previous/next day relative to the open daily note (or today)
+  const m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(app.title(cur()))||/^(\d{4})-(\d\d)-(\d\d)$/.exec(day);
+  go(ymd(new Date(+m[1],m[2]-1,+m[3]+n)));
+}
+
+// ---- search: an inverted index (word -> note -> count), brought up to date on each search by comparing note text.
+// ponytail: prefix matching scans the vocabulary (fine to tens of thousands of notes); no stemming or typo tolerance.
+const idx=new Map(),ixt=new Map();
+const words=t=>t.toLowerCase().match(/[\p{L}\p{N}_]+/gu)||[];
+function unindex(id){
+  for(const w of new Set(words(ixt.get(id)||''))){const m=idx.get(w);m?.delete(id);if(m&&!m.size)idx.delete(w)}
+  ixt.delete(id);
+}
+function reindex(){
+  for(const id of [...ixt.keys()])if(!app.notes[id])unindex(id);
+  for(const[id,n]of Object.entries(app.notes)){
+    if(ixt.get(id)===n.t)continue;
+    unindex(id);ixt.set(id,n.t);const c=new Map();
+    for(const w of words(n.t))c.set(w,(c.get(w)||0)+1);
+    for(const[w,k]of c){let m=idx.get(w);if(!m)idx.set(w,m=new Map());m.set(id,k)}
+  }
+}
+// query: words (all must match, each as a prefix), "exact phrases", #tags. Ranked by hits, title matches, pins, recency.
+function search(q){
+  reindex();
+  const ph=[],ts=q.replace(/"([^"]+)"/g,(_,p)=>(ph.push(p),'')).split(/\s+/).filter(Boolean);
+  const ws=ts.filter(t=>t[0]!='#').flatMap(words),need=[...ts.filter(t=>t[0]=='#'),...ph].map(x=>x.toLowerCase());
+  let hit=null;
+  for(const w of ws){
+    const m=new Map();
+    for(const[k,v]of idx)if(k.startsWith(w))for(const[id,c]of v)m.set(id,(m.get(id)||0)+Math.log2(1+c)*(k==w?1.5:1));
+    hit=hit?new Map([...hit].filter(([id])=>m.has(id)).map(([id,s])=>[id,s+m.get(id)])):m;
+  }
+  const needles=[...ws,...need];
+  return(hit?[...hit.keys()]:Object.keys(app.notes)).filter(id=>need.every(x=>has(app.notes[id],x))).map(id=>{
+    const n=app.notes[id],ti=app.title(n),tl=ti.toLowerCase(),ls=n.t.split('\n');
+    let ln=-1,s='';
+    if(needles.length){
+      ln=ls.findIndex(l=>needles.some(x=>l.toLowerCase().includes(x)));
+      if(ln>=0&&ls[ln].replace(/^#+\s*/,'').trim()!=ti){const l=ls[ln].trim(),p=Math.max(0,l.toLowerCase().indexOf(needles.find(x=>l.toLowerCase().includes(x)))-30);s=(p?'…':'')+l.slice(p,p+100)}
+    }
+    return{id,n,ln,s,sc:(hit?.get(id)||0)+(ws.some(w=>tl.includes(w))?6:0)+(n.p?2:0)};
+  }).sort((a,b)=>b.sc-a.sc||b.n.m-a.n.m);
 }
 
 // ---- live styling: the textarea stays the real editor (typing, undo and phone keyboards just work); its text is made
@@ -209,7 +264,10 @@ function head(){$('#t').textContent=document.title=app.title(cur());paint();upd(
 let tm;
 function sync(){const n=cur();n.t=ed.value;n.m=Date.now();dirty.add(app.cur);head();clearTimeout(tm);tm=setTimeout(app.save,300)}
 ed.oninput=sync;
-addEventListener('visibilitychange',()=>{clearTimeout(tm);app.save();if(!document.hidden)scan()});
+addEventListener('visibilitychange',()=>{
+  clearTimeout(tm);app.save();
+  if(!document.hidden){scan();if(ymd(new Date())!=day&&app.title(cur())==day)today()} // left open overnight: roll over to the new day
+});
 addEventListener('focus',()=>scan());
 function view(on){
   app.prev=on;pv.style.display=on?'block':'none';$('#wrap').style.display=on?'none':'block';
@@ -246,13 +304,14 @@ function list(){
   const q=I.value.trim().toLowerCase();
   if(q[0]=='>')rows=Object.keys(app.cmds).filter(k=>k.includes(q.slice(1).trim())).map(k=>({l:k,go:app.cmds[k]}));
   else{
-    rows=Object.entries(app.notes).filter(([,n])=>!q||has(n,q))
-      .sort((a,b)=>(b[1].p||0)-(a[1].p||0)||b[1].m-a[1].m).map(([id,n])=>({l:(n.p?'★ ':'')+(n.t.includes('<<<<<<< this device')?'⚠ ':'')+app.title(n),id,go:()=>app.open(id)}));
+    const row=(id,n,s,ln)=>({l:(n.p?'★ ':'')+(n.t.includes('<<<<<<< this device')?'⚠ ':'')+app.title(n),s,id,go:()=>{app.open(id);at(ln)}});
+    rows=(q?search(q).map(r=>row(r.id,r.n,r.s,r.ln)):Object.entries(app.notes)
+      .sort((a,b)=>(b[1].p||0)-(a[1].p||0)||b[1].m-a[1].m).map(([id,n])=>row(id,n))).slice(0,60);
     if(q&&!rows.some(r=>r.l.toLowerCase()==q))rows.push({l:'+ '+I.value.trim(),go:()=>app.create(`# ${I.value.trim()}\n\n`)});
   }
   sel=0;draw();
 }
-const draw=()=>L.innerHTML=rows.map((r,i)=>`<li data-i=${i} class="${i==sel?'on':''}">${esc(r.l)}</li>`).join('');
+const draw=()=>L.innerHTML=rows.map((r,i)=>`<li data-i=${i} class="${i==sel?'on':''}">${esc(r.l)}${r.s?`<small>${esc(r.s)}</small>`:''}</li>`).join('');
 const run=r=>{if(r){P.hidden=1;r.go()}};
 I.oninput=list;
 I.onkeydown=e=>{
@@ -273,6 +332,9 @@ addEventListener('keydown',e=>{
 });
 
 // ---- commands (plugins add more via app.cmd)
+app.cmd('today',today);
+app.cmd('previous day',()=>step(-1));
+app.cmd('next day',()=>step(1));
 app.cmd('new',()=>app.create());
 app.cmd('preview',()=>app.view(!app.prev));
 app.cmd('pin',()=>togglePin(cur()));
@@ -463,8 +525,7 @@ Open the page with #safe on the end if a plugin breaks it.
     if(!ok.includes(h)){if(!confirm(`Run plugin "${app.title(n)}"? It can read and change all your notes.\n\n${n.t.slice(0,300)}`))continue;store.ok=JSON.stringify([...ok,h])}
     try{new Function('app',n.t)(app)}catch(e){alert(app.title(n)+': '+e.message)}
   }
-  if(!cur()){const n=newest();n?app.cur=n:dir?create():(create(WELCOME),cur().w=1)}else if(!dir&&!window.showDirectoryPicker&&cur().t.trim())create(); // capture-only devices start each visit on a fresh note
-  open(app.cur);
+  if(!dir&&!Object.keys(app.notes).length){create(WELCOME);cur().w=1}else today(); // first ever run shows the welcome note; after that you land on today
 })();
 navigator.storage?.persist?.();
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js');
@@ -482,6 +543,11 @@ if(location.hash=='#test'){
   console.assert(dv.textContent==sample,'overlay keeps the text identical');
   console.assert(JSON.stringify(fm(sample).d)=='{"tags":["a","b"],"aliases":["Zed"]}'&&fm('no')==null&&fm('---\nx')==null,'frontmatter');
   console.assert(md(sample).includes('data-w="A" data-h="h">al</a>')&&md(sample).includes('class=props')&&!md(sample).includes('<hr>'),'preview alias+props');
+  app.notes.__t={t:'# Zq\nfoo bar baz\nqux',m:1};app.notes.__u={t:'# Other\nfoo only',m:2};
+  const r1=search('fo "bar baz" qu');
+  console.assert(r1.length==1&&r1[0].id=='__t'&&r1[0].ln==1&&search('foo').length>=2&&!search('nomatchxyz').length,'search');
+  delete app.notes.__t;delete app.notes.__u;
+  console.assert(!search('zq').some(r=>r.id=='__t'),'index drops deleted notes');
   console.log('md ok');
 }
 </script>
