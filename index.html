@@ -21,7 +21,7 @@ body{display:flex;flex-direction:column;max-width:44rem;margin:auto;padding:env(
 #acts{display:flex;gap:1.1rem;align-items:center;padding-bottom:.3rem}
 #acts span{padding:.4rem .5rem;margin:-.4rem -.5rem}
 #acts span:hover{color:var(--fg)}
-#snd{color:var(--fg);font-size:1rem}
+#snd,#mrg{color:var(--fg);font-size:1rem}#snd.new{background:var(--hl);color:#111110;padding:.2rem .55rem!important;margin:0!important}
 #pv{flex:1;margin:0;padding:1rem 1.25rem 40vh;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 #wrap{position:relative;flex:1;min-height:0}
 #hl,#ed{position:absolute;inset:0;margin:0;padding:1rem 1.25rem 40vh;border:0;font:15px/1.7 var(--mono);white-space:pre-wrap;overflow-wrap:break-word;word-break:normal;tab-size:4;letter-spacing:normal}
@@ -101,7 +101,7 @@ html,body,#ed,#pv,#bk,#mg{touch-action:pan-y} /* we handle sideways swipes and p
 #menu div:has(input){display:flex;justify-content:space-between;align-items:center;gap:1.5rem}
 #menu input[type=color]{width:2rem;height:1.4rem;border:0;padding:0;background:none;cursor:pointer}
 </style>
-<div id=bar><span id=t></span><span id=acts><span id=pg hidden><span id=pp>‹</span> <span id=pn>›</span></span><span id=goto hidden>open ↗</span><span id=snd hidden title="export changes">↑</span><span id=more>⋯</span></span></div>
+<div id=bar><span id=t></span><span id=acts><span id=pg hidden><span id=pp>‹</span> <span id=pn>›</span></span><span id=goto hidden>open ↗</span><span id=mrg title="merge in a book">↓</span><span id=snd title="export the whole book">↑</span><span id=more>⋯</span></span></div>
 <div id=wrap><div id=hl></div><textarea id=ed spellcheck=false placeholder="Start writing…"></textarea></div>
 <div id=pv></div>
 <div id=pal hidden><div id=box><input id=q placeholder="Find or create…   @ notebooks   &gt; commands" autocomplete=off><ul id=list></ul></div></div>
@@ -411,7 +411,7 @@ function heading(n){ // big serif date (or title) above the page
   const d=new Date(+t.slice(0,4),t.slice(5,7)-1,+t.slice(8,10)),f=o=>d.toLocaleDateString(undefined,o);
   return`<small>${esc(f({month:'long',year:'numeric'}))}</small><span>${esc(f({weekday:'long'}))} ${d.getDate()}</span>`;
 }
-function head(){$('#t').innerHTML=heading(cur());document.title=label(cur());$('#pg').hidden=!DT.test(app.title(cur()));paint();upd();$('#snd').hidden=!!dir||!changed().length}
+function head(){$('#t').innerHTML=heading(cur());document.title=label(cur());$('#pg').hidden=!DT.test(app.title(cur()));paint();upd();$('#snd').classList.toggle('new',!dir&&!!changed().length)}
 let tm;
 function sync(){const n=cur();n.t=ed.value;n.m=Date.now();dirty.add(app.cur);head();clearTimeout(tm);tm=setTimeout(app.save,300)}
 ed.oninput=sync;
@@ -452,6 +452,7 @@ addEventListener('pointerdown',e=>{
 bar.onclick=e=>{if(dbl)return dbl=0;if(bar.lp)return bar.lp=0;pal()};
 for(const[b,d]of[['#pp',-1],['#pn',1]])$(b).onclick=e=>{e.stopPropagation();turn(d)};
 $('#snd').onclick=e=>{e.stopPropagation();exportNotes()};
+$('#mrg').onclick=e=>{e.stopPropagation();app.cmds['merge book']()};
 $('#more').onclick=e=>{e.stopPropagation();const r=e.target.getBoundingClientRect();app.menu(r.left,r.bottom,Object.entries(app.cmds))};
 
 // ---- switcher / command palette
@@ -609,8 +610,8 @@ async function exportNotes(){ // every note (the other device's state is unknown
   catch(e){if(e.name=='AbortError')return;dl(f)}
   snap.forEach(([i,t])=>was[i]=t);saveWas();head();
 }
-app.cmd('export',()=>exportNotes());
-app.cmd('merge',()=>{ // bring in another notebook (an export file): review the differences, then apply
+app.cmd('export book',()=>exportNotes());
+app.cmd('merge book',()=>{ // bring in another notebook (an export file): review the differences, then apply
   const f=Object.assign(document.createElement('input'),{type:'file',multiple:true,accept:'.txt,.md,text/plain,text/markdown',onchange:async()=>{
     const ps=[];
     for(const file of f.files){
@@ -712,7 +713,7 @@ Just type. The first line is the title. Everything saves itself.
 
 **On your computer** (Chrome or Edge): run the folder command and pick a folder, such as your Obsidian vault or one inside OneDrive. Every note becomes a plain .md file there, and changes made outside the app show up when you return to it. Deleted notes go to a .trash folder inside it.
 
-**Moving notes between devices:** notes live in this browser. The up-arrow button (it appears when something hasn't been exported yet), or the export command, saves all your notes as one .txt file: share it to OneDrive, email, anything. On the other device run merge and pick it. You get a side-by-side review of every page that would change (left is what you have, right is what you'd end up with), and can merge, keep yours, take theirs or skip each one. Edits are merged line by line against what the two devices last shared; true clashes are marked with <<<<<<< inside the page. Deletes don't travel.
+**Moving notes between devices:** notes live in this browser. The up arrow (it turns yellow when something hasn't been exported yet), or the export book command, saves your whole book as one .txt file: share it to OneDrive, email, anything. On the other device tap the down arrow (or run merge book) and pick it. You get a side-by-side review of every page that would change (left is what you have, right is what you'd end up with), and can merge, keep yours, take theirs or skip each one. Edits are merged line by line against what the two devices last shared; true clashes are marked with <<<<<<< inside the page. Deletes don't travel.
 
 **Looks:** run colors to change the accent, background and text colours.
 
