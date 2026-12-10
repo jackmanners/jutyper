@@ -36,12 +36,10 @@ body{display:flex;flex-direction:column;max-width:46rem;margin:auto}
 <script>
 const $=s=>document.querySelector(s),ed=$('#ed'),pv=$('#pv'),bar=$('#bar'),P=$('#pal'),I=$('#q'),L=$('#list'),M=$('#menu');
 const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const RELAY=''; // optional default relay URL (see worker.js); otherwise the sync command asks
 const app=window.app={
-  notes:JSON.parse(localStorage.notes||'{}'),dead:JSON.parse(localStorage.dead||'{}'),cur:localStorage.cur,cmds:{},prev:0,
-  key:localStorage.key,relay:localStorage.relay||RELAY,
+  notes:JSON.parse(localStorage.notes||'{}'),cur:localStorage.cur,cmds:{},prev:0,
   cmd:(k,f)=>app.cmds[k]=f,
-  save:()=>{persist();soon()},
+  save:()=>localStorage.notes=JSON.stringify(app.notes),
   title:n=>n.t.split('\n')[0].replace(/^#+\s*/,'').trim()||'untitled',
   md,menu,open,create,del,view,
 };
@@ -70,17 +68,15 @@ function md(t){
 // ---- notes
 function open(id){
   const o=cur();
-  if(o&&app.cur!=id&&!o.t.trim())kill(app.cur);
+  if(o&&app.cur!=id&&!o.t.trim())delete app.notes[app.cur];
   app.cur=localStorage.cur=id;ed.value=cur().t;head();view(0);app.save();
 }
 function create(t=''){
   const id=Date.now().toString(36)+Math.random().toString(36).slice(2,5);
   app.notes[id]={t,m:Date.now()};open(id);ed.setSelectionRange(t.length,t.length);return id;
 }
-const persist=()=>{localStorage.notes=JSON.stringify(app.notes);localStorage.dead=JSON.stringify(app.dead)};
-const kill=id=>{delete app.notes[id];app.dead[id]=Date.now()}; // tombstone so sync doesn't resurrect it
 function del(id){
-  kill(id);
+  delete app.notes[id];
   if(id==app.cur){const n=Object.keys(app.notes).sort((a,b)=>app.notes[b].m-app.notes[a].m)[0];n?open(n):create()}
   app.save();if(!P.hidden)list();
 }
@@ -89,7 +85,7 @@ function head(){$('#t').textContent=document.title=app.title(cur())}
 let tm;
 function sync(){cur().t=ed.value;cur().m=Date.now();head();clearTimeout(tm);tm=setTimeout(app.save,300)}
 ed.oninput=sync;
-addEventListener('visibilitychange',()=>{clearTimeout(tm);app.save();net()});
+addEventListener('visibilitychange',()=>{clearTimeout(tm);app.save()});
 function view(on){
   app.prev=on;pv.style.display=on?'block':'none';ed.style.display=on?'none':'block';
   if(on)pv.innerHTML=app.md(ed.value);else ed.focus();
@@ -142,7 +138,7 @@ P.onclick=e=>{if(e.target==P)P.hidden=1};
 L.onclick=e=>{if(L.lp)return L.lp=0;run(rows[e.target.closest('li')?.dataset.i])};
 ctx(L,(e,x,y)=>{
   const id=rows[e.target.closest('li')?.dataset.i]?.id;if(!id)return;const n=app.notes[id];
-  app.menu(x,y,[[n.p?'unpin':'pin',()=>{n.p=!n.p;n.m=Date.now();app.save();list()}],['delete',()=>rm(id)]]);
+  app.menu(x,y,[[n.p?'unpin':'pin',()=>{n.p=!n.p;app.save();list()}],['delete',()=>rm(id)]]);
 });
 addEventListener('keydown',e=>{
   const m=e.ctrlKey||e.metaKey;
@@ -154,81 +150,12 @@ addEventListener('keydown',e=>{
 // ---- commands (plugins add more via app.cmd)
 app.cmd('new',()=>app.create());
 app.cmd('preview',()=>app.view(!app.prev));
-app.cmd('pin',()=>{cur().p=!cur().p;cur().m=Date.now();app.save()});
+app.cmd('pin',()=>{cur().p=!cur().p;app.save()});
 app.cmd('delete',()=>rm(app.cur));
 app.cmd('export',()=>{const a=Object.assign(document.createElement('a'),{href:URL.createObjectURL(new Blob([JSON.stringify(app.notes)])),download:'notes.json'});a.click()});
 app.cmd('import',()=>{const f=Object.assign(document.createElement('input'),{type:'file',onchange:async()=>{
   try{for(const[id,n]of Object.entries(JSON.parse(await f.files[0].text())))if(!app.notes[id]||app.notes[id].m<n.m)app.notes[id]=n}catch(e){alert('Bad file: '+e.message)}
   app.save();app.open(app.cur)}});f.click()});
-
-// ---- encrypted sync. Notes are AES-GCM encrypted here with a random key; the relay (worker.js) only sees opaque bytes.
-// The key travels in the pair link's #fragment, which browsers never send to any server.
-// ponytail: last-write-wins per note by device clock; GET-merge-PUT isn't atomic (a lost race self-heals on the next sync).
-const b64=u=>btoa(String.fromCharCode(...u)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=/g,'');
-const unb64=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
-const okRelay=r=>/^(https:\/\/|http:\/\/localhost)/.test(r||'');
-async function keys(k){
-  const base=await crypto.subtle.importKey('raw',unb64(k),'HKDF',false,['deriveBits','deriveKey']);
-  const d=i=>({name:'HKDF',hash:'SHA-256',salt:new Uint8Array(),info:new TextEncoder().encode(i)});
-  const id=[...new Uint8Array(await crypto.subtle.deriveBits(d('id'),base,128))].map(x=>x.toString(16).padStart(2,'0')).join('');
-  return{id,key:await crypto.subtle.deriveKey(d('enc'),base,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])};
-}
-async function enc(key,o){
-  const iv=crypto.getRandomValues(new Uint8Array(12)),c=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(JSON.stringify(o))));
-  const r=new Uint8Array(12+c.length);r.set(iv);r.set(c,12);return r;
-}
-const dec=async(key,b)=>JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12)},key,b.slice(12))));
-const ts=x=>x.m??x;
-const ahead=(a,b)=>Object.keys(a).some(i=>!b[i]||ts(b[i])<ts(a[i])); // does a hold anything newer than b?
-function merge(r){
-  for(const[i,n]of Object.entries(r.n))if(!app.notes[i]||app.notes[i].m<n.m)app.notes[i]=n;
-  for(const[i,t]of Object.entries(r.d))app.dead[i]=Math.max(app.dead[i]||0,t);
-  for(const i in app.dead)if(app.notes[i]&&app.notes[i].m<=app.dead[i])delete app.notes[i];
-}
-function refresh(){ // after a merge: persist and update what's on screen
-  persist();
-  if(!cur()){const n=Object.keys(app.notes).sort((a,b)=>app.notes[b].m-app.notes[a].m)[0];n?open(n):create()}
-  else if(ed.value!=cur().t){const p=ed.selectionStart;ed.value=cur().t;ed.setSelectionRange(p,p);head();if(app.prev)view(1)}
-  if(!P.hidden)list();
-}
-let busy,last=0,st;
-async function net(manual){
-  if(busy||!app.key||!app.relay)return;
-  busy=1;last=Date.now();const dot=$('#more');
-  try{
-    const{id,key}=await keys(app.key),u=app.relay.replace(/\/$/,'')+'/'+id,r=await fetch(u);
-    let rem={n:{},d:{}};
-    if(r.ok)rem=await dec(key,new Uint8Array(await r.arrayBuffer()));else if(r.status!=404)throw Error('relay '+r.status);
-    merge(rem);refresh();
-    if(ahead(app.notes,rem.n)||ahead(app.dead,rem.d)){
-      const p=await fetch(u,{method:'PUT',body:await enc(key,{n:app.notes,d:app.dead})});
-      if(!p.ok)throw Error('relay '+p.status);
-    }
-    dot.textContent='⋯';dot.title='';
-  }catch(e){dot.textContent='!';dot.title=e.message;if(manual)alert('Sync failed: '+e.message)}
-  busy=0;
-}
-const soon=()=>{if(!app.key)return;clearTimeout(st);st=setTimeout(net,Math.max(5000,last+60000-Date.now()))}; // ~1 write/min max
-const link=()=>`${location.origin}${location.pathname}#k=${app.key}&r=${encodeURIComponent(app.relay)}`;
-app.cmd('sync',async()=>{
-  if(app.key)return net(1);
-  const r=prompt('Relay URL (see worker.js):',app.relay||'');
-  if(!okRelay(r))return r&&alert('Relay must be an https:// URL');
-  app.relay=localStorage.relay=r;app.key=localStorage.key=b64(crypto.getRandomValues(new Uint8Array(16)));
-  await net(1);app.cmds.pair();
-});
-app.cmd('pair',()=>{
-  if(!app.key)return alert('Run sync first');
-  navigator.clipboard?.writeText(link());
-  prompt('Pair link (copied). Open it on your other device. Anyone with this link can read your notes, so only send it privately:',link());
-});
-app.cmd('unpair',()=>confirm('Stop syncing on this device? Notes stay here.')&&(delete localStorage.key,app.key=null));
-if(/^#k=/.test(location.hash)){ // arriving via a pair link
-  const p=new URLSearchParams(location.hash.slice(1)),k=p.get('k'),r=p.get('r');
-  history.replaceState(0,'',location.pathname);
-  if(okRelay(r)&&/^[\w-]{22}$/.test(k)&&confirm(`Sync your notes with ${new URL(r).host}? They are uploaded encrypted with the key in this link. Only continue if you made this link.`)){
-    app.key=localStorage.key=k;app.relay=localStorage.relay=r}
-}
 
 // ---- boot: any note titled "*.js" runs at startup. Open with #safe to skip them.
 if(location.hash!='#safe')Object.values(app.notes).filter(n=>/\.js$/i.test(app.title(n))).forEach(n=>{
@@ -250,11 +177,10 @@ Just type. The first line is the title. Everything saves itself.
 
 app.cmd('hello', () => alert('hi'))
 
-Open the page with #safe on the end if a plugin breaks it. Use export / import to back up, or the sync command to keep devices in step (end-to-end encrypted, no account).
+Open the page with #safe on the end if a plugin breaks it. Use the export / import commands to move notes between devices.
 `);
 }
 open(app.cur);
-net();setInterval(net,5*60000);
 navigator.storage?.persist?.();
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js');
 
@@ -263,13 +189,5 @@ if(location.hash=='#test'){
   const h=md('# Hi <b>\n- [x] **a**\n- [[w]]');
   console.assert(h.includes('<h1>Hi &lt;b&gt;</h1>')&&h.includes('data-l=1 checked')&&h.includes('<b>a</b>')&&h.includes('data-w="w"')&&h.endsWith('</ul>'),h);
   console.log('md ok');
-  (async()=>{
-    const a=await keys(b64(new Uint8Array(16))),b=await keys(b64(new Uint8Array(16).fill(1)));
-    console.assert((await dec(a.key,await enc(a.key,{x:1}))).x==1,'roundtrip');
-    console.assert(await dec(b.key,await enc(a.key,{x:1})).then(()=>0,()=>1),'wrong key must fail');
-    console.assert(a.id.length==32&&a.id!=b.id,'ids');
-    console.assert(ahead({a:{m:2}},{a:{m:1}})&&!ahead({a:{m:1}},{a:{m:1}})&&ahead({a:5},{}),'ahead');
-    console.log('sync ok');
-  })();
 }
 </script>
