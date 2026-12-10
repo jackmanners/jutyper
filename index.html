@@ -99,6 +99,8 @@ html,body,#ed,#pv,#bk,#mg{touch-action:pan-y} /* we handle sideways swipes and p
 #menu div{padding:.55rem .9rem;cursor:pointer;font-size:.85rem;border-bottom:1px solid var(--line)}#menu div:last-child{border:0}#menu div:hover{background:var(--hl);color:#111110}
 #fc{display:flex;flex-wrap:wrap;gap:.35rem .5rem;padding:.6rem 1.25rem;border-bottom:1px solid var(--line);font:.72rem var(--mono)}
 #fc span{cursor:pointer;background:var(--line);padding:.2rem .55rem;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}#fc b{font-weight:500;margin-right:.2rem}#fc span:hover{background:var(--hi)}
+#hl .tm{color:var(--dim);opacity:.4}
+#pv .tm{font:.65rem var(--mono);letter-spacing:.1em;color:var(--dim);border-top:1px solid var(--line);margin:1.4rem 0 .4rem;padding-top:.15rem}#pv .tm.rm{color:var(--fg);border-top:1px dashed var(--dim);letter-spacing:0}
 #hl .chip{background:var(--line)}#hl .chip.in{animation:fl 1.1s var(--ease)}#hl .sec{color:transparent;background:var(--dim)}
 @keyframes fl{from{background:var(--hl);opacity:.25}}
 #pv a.ch{background:var(--line);font:.85em var(--mono);padding:.1em .45em}
@@ -178,6 +180,8 @@ function md(t,d){ // d: already inside an embedded section (embeds don't nest)
     if(code){out.push(esc(l));return}
     const em=!d&&/^!\[\[([^\]|#]+?)(?:#([^\]|]*))?\]\]\s*$/.exec(l);
     if(em){if(list){out.push('</ul>');list=0}out.push(emb(em[1],em[2]));return}
+    const tk=MK.exec(l.trim());
+    if(tk){if(list){out.push('</ul>');list=0}out.push(`<div class=tm data-t="${tk[1]}">${tk[1]}</div>`);return}
     const li=/^\s*[-*]\s+(.*)/.exec(l);
     if(!li!=!list){out.push(li?'<ul>':'</ul>');list=!!li}
     let m;
@@ -255,7 +259,7 @@ function turn(d,month){ // d: +1 next, -1 previous
 // ---- book view: pinch together to zoom out from a page to its notebook (a month calendar), again to the shelf of notebooks.
 // Pinch apart (or Esc) zooms back in. Trackpad pinch (Ctrl+wheel) works too.
 const BK=$('#bk');let bk;
-const peek=n=>n.t.split('\n').slice(1).filter(l=>l.trim()&&l!='---').join(' ').replace(/[#>*`\[\]|]/g,'').slice(0,200);
+const peek=n=>n.t.split('\n').slice(1).filter(l=>l.trim()&&l!='---'&&!MK.test(l.trim())).join(' ').replace(/[#>*`\[\]|]/g,'').slice(0,200);
 const CLOTH=['#8c4a3f','#5f7563','#4e6479','#a38a4f','#75695f','#46595a'],cloth=k=>CLOTH[(+k.slice(5,7)+(+k.slice(0,4))%2*3)%6];
 function book(lv,ym){
   bk={lv,ym:ym||bk?.ym};BK.hidden=0;
@@ -322,7 +326,7 @@ addEventListener('wheel',e=>{ // trackpad: two-finger sideways swipe turns pages
   else if(Math.abs(e.deltaX)>Math.abs(e.deltaY)&&Math.abs(e.deltaX)>25&&now-wl>500&&P.hidden&&BK.hidden&&MG.hidden){wl=now;turn(e.deltaX>0?1:-1,0)}
 },{passive:false});
 function label(n){const t=app.title(n),m=DT.exec(t);return m?`${m[1]} / ${wd(t)} ${m[2]}`:t} // "2026-12 / thu 10"
-const skim=n=>(n.t.split('\n').slice(1).find(l=>l.trim()&&l!='---')||'').replace(/^[#>\-*\s]+/,'').slice(0,90);
+const skim=n=>(n.t.split('\n').slice(1).find(l=>l.trim()&&l!='---'&&!MK.test(l.trim()))||'').replace(/^[#>\-*\s]+/,'').slice(0,90);
 
 // ---- search: an inverted index (word -> note -> count), brought up to date on each search by comparing note text.
 // ponytail: prefix matching scans the vocabulary (fine to tens of thousands of notes); no stemming or typo tolerance.
@@ -336,7 +340,7 @@ function reindex(){ // a page's text plus its plain facts (labels of secrets too
   const by={};for(const f of Object.values(facts))by[f.pg]=(by[f.pg]||'')+'\n'+f.l+(f.s?'':' '+f.v);
   for(const id of [...ixt.keys()])if(!app.notes[id])unindex(id);
   for(const[id,n]of Object.entries(app.notes)){
-    const x=n.t+(by[app.title(n).toLowerCase()]||'')+(base(n)&&by[base(n).toLowerCase()]||'');
+    const x=n.t.replace(MKG,'')+(by[app.title(n).toLowerCase()]||'')+(base(n)&&by[base(n).toLowerCase()]||'');
     if(ixt.get(id)===x)continue;
     unindex(id);ixt.set(id,x);const c=new Map();
     for(const w of words(x))c.set(w,(c.get(w)||0)+1);
@@ -385,6 +389,7 @@ function tok(m){
 function inl(l){let o='',p=0,m;INL.lastIndex=0;while(m=INL.exec(l)){o+=esc(l.slice(p,m.index))+tok(m);p=INL.lastIndex}return o+esc(l.slice(p))}
 function blk(l){
   let m;
+  if(MK.test(l.trim()))return sp('tm',esc(l)); // faint time marker
   if(l.startsWith('↪ '))return sp('mk','↪ ')+(fresh.has('mv')?sp('chip in',inl(l.slice(2))):inl(l.slice(2))); // filed away: a pointer to where it went
   if(m=/^(#{1,6}\s+)(.*)$/.exec(l))return sp('mk',esc(m[1]))+sp('h',inl(m[2]));
   if(m=/^(>\s?)(.*)$/.exec(l))return sp('mk',esc(m[1]))+sp('q',inl(m[2]));
@@ -601,6 +606,58 @@ function moves(){ // a paragraph ending in  >> [[Page#Section]]  moves there and
   fresh.add('mv');setTimeout(()=>{fresh.delete('mv');paint()},1200);sync();
 }
 
+// ---- time of day: writing on today's page leaves a faint marker line  <!-- 14:05 -->  when the hour moves on. They are plain
+// comments (invisible in other apps), never needed to read the note, and are what lets a merge put two devices' chunks in time order.
+const MK=/^<!--\s*(\d\d:\d\d)\s*-->$/,MKG=/^<!--\s*\d\d:\d\d\s*-->$/gm;
+function clock(s){ // "12pm", "3:30pm", "15:30", "noon" -> "HH:MM", else null
+  s=s.toLowerCase().trim();if(s=='noon')return'12:00';
+  const m=/^(\d{1,2})(?::(\d\d))?\s?(am|pm)?$/.exec(s);if(!m)return null;let h=+m[1];const mi=+(m[2]||0);
+  if(m[3]){if(h<1||h>12)return null;h=h%12+(m[3]=='pm'?12:0)}else if(!m[2]||h>23)return null;
+  return mi>59?null:String(h).padStart(2,'0')+':'+String(mi).padStart(2,'0');
+}
+const timeIn=al=>{const m=/(?:^|\s)(?:at\s+)?(\d{1,2}(?::\d\d)?\s?(?:am|pm)|\d{1,2}:\d\d|noon)$/i.exec(al);return m?clock(m[1]):undefined};
+function stamp(){ // just pressed Enter on today's page: if the hour has changed since the last marker above, mark the new chunk
+  const t=ed.value,c=ed.selectionStart,L=t.split('\n'),cl=lineOf(t,c);
+  if(app.title(cur())!=ymd(new Date())||L[cl].trim())return;
+  const now=new Date(),hh=String(now.getHours()).padStart(2,'0'),mk=`<!-- ${hh}:${String(now.getMinutes()).padStart(2,'0')} -->`;
+  let k=-1;for(let i=cl-1;i>=0;i--)if(MK.test(L[i].trim())){k=i;break}
+  if(k>=0){if(MK.exec(L[k].trim())[1].slice(0,2)==hh)return;ed.setRangeText('\n'+mk+'\n',c,c,'end')}
+  else{ // the first marker goes above the paragraph just written (after the title)
+    const e=fm(t)?.e??-1,tl=L.findIndex((l,i)=>i>e&&l.trim());let j=cl-1;while(j>0&&L[j-1].trim())j--;
+    if(j<=tl)j=tl+1;while(j<cl&&!L[j].trim())j++;if(j>=cl)return;
+    const p=L.slice(0,j).join('\n').length+(j?1:0);ed.setRangeText(mk+'\n',p,p,'preserve');
+  }
+  sync();
+}
+function chunks(L){ // lines -> Map(marker time or '' for the part before the first marker -> lines, trailing blanks dropped)
+  const m=new Map([['',[]]]);let k='';
+  for(const l of L){const x=MK.exec(l.trim());if(x){k=x[1];if(!m.has(k))m.set(k,[]);continue}m.get(k).push(l)}
+  for(const v of m.values())while(v.length&&!v[v.length-1].trim())v.pop();
+  return m;
+}
+function mergeChunks(o,a,b){ // three-way merge chunk by chunk, chunks in time order (so two devices' new chunks interleave, not clash)
+  const O=chunks(o),A=chunks(a),B=chunks(b),same=(x,y)=>x&&y&&x.join('\n')==y.join('\n');let bad=0;
+  const out=[];
+  for(const k of [...new Set([...O.keys(),...A.keys(),...B.keys()])].sort((x,y)=>x<y?-1:1)){
+    const x=O.get(k),y=A.get(k),z=B.get(k);let v;
+    if(y&&z){const r=merge3(x||[],y,z);bad|=r.bad;v=r.text.split('\n')}
+    else if(y)v=x&&same(x,y)?null:y; // gone on their side and untouched on ours: removed
+    else if(z)v=x&&same(x,z)?null:z;
+    if(v&&(v.length||k))out.push(k?[`<!-- ${k} -->`,...v]:v);
+  }
+  return{text:out.map(c=>c.join('\n')).join('\n\n')+(a[a.length-1]===''?'\n':''),bad};
+}
+function remindIn(){ // preview: timed reminders sit among the time markers, where they fall
+  if(!DT.test(app.title(cur())))return;
+  const rs=backs(app.cur).filter(x=>x.tm).sort((x,y)=>x.tm<y.tm?-1:1);if(!rs.length)return;
+  const ms=[...pv.querySelectorAll('.tm')];let ref=pv.firstElementChild;
+  for(const x of rs){
+    const el=Object.assign(document.createElement('div'),{className:'tm rm',textContent:`${x.tm} · ${plainText(app.notes[x.id].t.split('\n')[x.ln])}`});
+    const at=ms.find(m=>m.dataset.t>x.tm);
+    if(at)at.before(el);else if(ms.length)pv.append(el);else{ref?ref.after(el):pv.append(el);ref=el}
+  }
+}
+
 // ---- dates: "@friday " (also tomorrow, dec 20, next week, in 3 days, 2026-12-20) becomes a link to that day, shown with your words:
 // [[2026-12-18|friday]]. The day's page then lists the line (see mentions), so it comes back up when you get there.
 const WD={sun:0,sunday:0,mon:1,monday:1,tue:2,tues:2,tuesday:2,wed:3,weds:3,wednesday:3,thu:4,thur:4,thurs:4,thursday:4,fri:5,friday:5,sat:6,saturday:6};
@@ -629,7 +686,11 @@ function when(s,b=new Date()){ // phrase -> YYYY-MM-DD (local), or null. Weekday
   return null;
 }
 function dates(e){ // just typed a space or Enter: if the words after the last @ on that line make a date, turn them into a link
-  const t=ed.value,end=ed.selectionStart-1,s=t.lastIndexOf('\n',end-1)+1,m=/(?:^|\s)@([^@\n]{2,24})$/.exec(t.slice(s,end));
+  const t=ed.value,end=ed.selectionStart-1,s=t.lastIndexOf('\n',end-1)+1,pre=t.slice(s,end),tm=/\[\[(\d{4}-\d\d-\d\d)\|([^\]|]+)\]\] (?:at )?(\d{1,2}(?::\d\d)?\s?(?:am|pm)|\d{1,2}:\d\d|noon)$/i.exec(pre);
+  if(tm&&clock(tm[3])){ // "@friday " then "12pm ": fold the time into the link's text
+    ed.setRangeText(`[[${tm[1]}|${tm[2]} ${tm[3]}]]`,s+tm.index,end,'preserve');sync();return;
+  }
+  const m=/(?:^|\s)@([^@\n]{2,24})$/.exec(pre);
   const d=m&&when(m[1]);if(!d)return;
   const a=s+m.index+m[0].length-m[1].length-1;
   ed.setRangeText(`[[${d}|${m[1].trim()}]]`,a,end,'preserve');sync();
@@ -642,20 +703,20 @@ function scanLinks(){
   for(const id of [...lkn.keys()])if(!app.notes[id]){lkn.delete(id);lkt.delete(id)}
   for(const[id,n]of Object.entries(app.notes)){
     if(lkt.get(id)===n.t)continue;lkt.set(id,n.t);const o=[];
-    n.t.split('\n').forEach((l,i)=>{if(!l.startsWith('↪'))for(const m of l.matchAll(/\[\[([^\]|#]+)/g))o.push([m[1].trim().toLowerCase(),i])});
+    n.t.split('\n').forEach((l,i)=>{if(!l.startsWith('↪'))for(const m of l.matchAll(/\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]/g))o.push([m[1].trim().toLowerCase(),i,m[2]||''])});
     lkn.set(id,o);
   }
 }
 function backs(id){ // [{id,ln}] newest page first
   scanLinks();const ks=new Set(aka(app.notes[id])),r=[];
-  for(const[k,o]of lkn)if(k!=id){const seen=new Set();for(const[t,i]of o)if(ks.has(t)&&!seen.has(i)){seen.add(i);r.push({id:k,ln:i})}}
+  for(const[k,o]of lkn)if(k!=id){const seen=new Set();for(const[t,i,al]of o)if(ks.has(t)&&!seen.has(i)){seen.add(i);r.push({id:k,ln:i,tm:timeIn(al)})}}
   return r.sort((a,b)=>app.title(app.notes[b.id]).localeCompare(app.title(app.notes[a.id]))||a.ln-b.ln);
 }
 const plainText=l=>l.replace(/\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]/g,(_,a,b)=>b||a).replace(/\[([^\]]*)\]\(fact:[^)]*\)/g,'$1').replace(/^[#>\-*\s]+/,'').slice(0,90);
 function mentions(){
-  const el=$('#bl'),id=app.cur,r=backs(id),t=app.title(cur()),day=DT.test(t),open=bopen[id]??(day&&t>=ymd(new Date()));
+  const el=$('#bl'),id=app.cur,r=backs(id).sort((x,y)=>(x.tm?0:1)-(y.tm?0:1)||((x.tm||'')<(y.tm||'')?-1:(x.tm||'')>(y.tm||'')?1:0)),t=app.title(cur()),day=DT.test(t),open=bopen[id]??(day&&t>=ymd(new Date()));
   const lines={},h=r.length?`<div class=bh>↩ ${r.length} mention${r.length>1?'s':''}${open?'':' ▸'}</div>`+(open?r.slice(0,40).map(x=>
-    `<div class=m data-id="${x.id}" data-i=${x.ln}><b>${esc(app.title(app.notes[x.id]))}</b>${esc(plainText((lines[x.id]??=app.notes[x.id].t.split('\n'))[x.ln]))}</div>`).join(''):''):'';
+    `<div class=m data-id="${x.id}" data-i=${x.ln}><b>${esc(x.tm||app.title(app.notes[x.id]))}</b>${x.tm?esc(app.title(app.notes[x.id]))+' · ':''}${esc(plainText((lines[x.id]??=app.notes[x.id].t.split('\n'))[x.ln]))}</div>`).join(''):''):'';
   if(el.dataset.h!==h)el.dataset.h=el.innerHTML=h;el.hidden=!r.length;
 }
 $('#bl').onclick=e=>{
@@ -738,7 +799,7 @@ function head(){$('#t').innerHTML=heading(cur());document.title=label(cur());$('
 let tm;
 function sync(){const n=cur();n.t=mask(ed.value);n.m=Date.now();dirty.add(app.cur);head();clearTimeout(tm);tm=setTimeout(app.save,300)}
 let pt;
-ed.oninput=e=>{if(busy)return;SEC.test(ed.value)?secrets():sync();if(e.data==' ')fill();if(e.data==' '||e.inputType=='insertLineBreak')dates();acUpdate();clearTimeout(pt);pt=setTimeout(()=>plain(),1500)};
+ed.oninput=e=>{if(busy)return;SEC.test(ed.value)?secrets():sync();if(e.data==' ')fill();if(e.data==' '||e.inputType=='insertLineBreak')dates();if(e.inputType=='insertLineBreak'||e.inputType=='insertParagraph')stamp();acUpdate();clearTimeout(pt);pt=setTimeout(()=>plain(),1500)};
 function fill(){ // "email:: " on a line whose page already has that detail: drop the value in as plain text, ready to edit
   const t=ed.value,c=ed.selectionStart,s=t.lastIndexOf('\n',c-1)+1,m=/((?:[\p{L}\p{N}_'-]+ )?[\p{L}\p{N}_'-]+):: $/u.exec(t.slice(s,c));
   if(!m||ed.selectionEnd!=c||(t[c]&&t[c]!='\n'))return;
@@ -776,7 +837,7 @@ addEventListener('visibilitychange',()=>{
 addEventListener('focus',()=>scan());
 function view(on){
   app.prev=on;pv.style.display=on?'block':'none';$('#wrap').style.display=on?'none':'block';
-  if(on)pv.innerHTML=app.md(ed.value);else ed.focus();
+  if(on){pv.innerHTML=app.md(ed.value);remindIn()}else ed.focus();
 }
 pv.onclick=e=>{
   const t=e.target;
@@ -917,7 +978,7 @@ function plan(id,t){ // what merging one incoming note would do, without doing i
   const n=app.notes[k],B=was[id];
   if(n.t===t)return{id,t,kind:'same'};
   const A=n.t.split('\n'),T=t.split('\n'),m=lcs(A,T); // no shared history yet: treat the lines both have as the ancestor
-  const r=merge3(B===undefined?A.filter((_,i)=>m[i]>=0):B.split('\n'),A,T);
+  const base=B===undefined?A.filter((_,i)=>m[i]>=0):B.split('\n'),r=/<!--\s*\d\d:\d\d\s*-->/.test(n.t+t)?mergeChunks(base,A,T):merge3(base,A,T);
   return r.text===n.t?{id,t,kind:'same'}:{id,t,k,kind:r.bad?'conflict':'merged',a:n.t,text:r.text};
 }
 function apply(p,how){ // how: merge (the plan), mine (keep ours), theirs (take incoming), skip
@@ -1081,7 +1142,7 @@ Just type. The first line is the title. Everything saves itself.
 
 **Sections:** each heading is a section. The contents list (right side on a wide screen, the three-line button on a phone) jumps between them, and [[Page#Section]] links straight to one. End a paragraph with >> [[Page#Section]] and it moves there, leaving a pointer behind. A line that is just ![[Page#Section]] shows that section live in the preview.
 
-**Dates and mentions:** type @friday, @tomorrow, @dec 20, @next week or @in 3 days followed by a space and it becomes a link to that day, still reading as your words. Open that day and the line you wrote shows up under the title as a reminder. Every page has the same quiet line listing where else it is mentioned (on a project that is its timeline); tap it to open or close the list. Typing [[ brings up matching pages, and [[Page# brings up that page's sections.
+**Dates and mentions:** type @friday, @tomorrow, @dec 20, @next week or @in 3 days followed by a space and it becomes a link to that day, still reading as your words. Open that day and the line you wrote shows up under the title as a reminder. Every page has the same quiet line listing where else it is mentioned (on a project that is its timeline); tap it to open or close the list. Add a time, like @friday 12pm, and the reminder is listed by time and sits at that time in the preview. When you press Enter on today's page after the hour has changed, a faint time marker line is left (an invisible comment in other apps); when two devices' books are merged, new chunks land in time order. Typing [[ brings up matching pages, and [[Page# brings up that page's sections.
 
 **Looks:** run colors to change the accent, background and text colours.
 
