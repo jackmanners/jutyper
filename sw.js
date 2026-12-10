@@ -1,5 +1,5 @@
 // network-first, cache fallback: works offline, always picks up new versions when online
 addEventListener('fetch',e=>{
   if(e.request.method!='GET')return;
-  e.respondWith(fetch(e.request).then(r=>{const c=r.clone();caches.open('n').then(x=>x.put(e.request,c));return r}).catch(()=>caches.match(e.request)));
+  e.respondWith(fetch(e.request).then(r=>{const c=r.clone();caches.open('jutyper').then(x=>x.put(e.request,c));return r}).catch(()=>caches.match(e.request)));
 });

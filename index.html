@@ -20,8 +20,17 @@ body{display:flex;flex-direction:column;max-width:42rem;margin:auto;padding:env(
 #acts{display:flex;gap:1.2rem;align-items:center}
 #acts span{padding:.4rem .5rem;margin:-.4rem -.5rem}
 #snd{color:var(--acc);font-size:1.05rem}
-#ed,#pv{flex:1;margin:0;padding:.5rem 1.5rem 40vh;border:0;outline:0;background:none;color:inherit;font:inherit;resize:none;overflow:auto;caret-color:var(--acc);scrollbar-width:thin;scrollbar-color:var(--line) transparent}
-#ed{font:15.5px/1.75 var(--mono)}#ed::placeholder{color:var(--dim)}
+#pv{flex:1;margin:0;padding:.5rem 1.5rem 40vh;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+#wrap{position:relative;flex:1;min-height:0}
+#hl,#ed{position:absolute;inset:0;margin:0;padding:.5rem 1.5rem 40vh;border:0;font:15.5px/1.75 var(--mono);white-space:pre-wrap;overflow-wrap:break-word;word-break:normal;tab-size:4;letter-spacing:normal}
+#hl{overflow:hidden;pointer-events:none;color:var(--fg)}
+#ed{background:none;color:transparent;caret-color:var(--acc);resize:none;outline:0;overflow:auto;scrollbar-width:none}
+#ed::-webkit-scrollbar{display:none}#ed::placeholder{color:var(--dim)}
+#hl .mk,#hl .q,#hl .fm{color:var(--dim)}#hl .h,#hl .b{font-weight:700}#hl .h,#hl .tg,#hl .cb,#hl .fk{color:var(--acc)}
+#hl .em{font-style:italic}#hl .cd{background:var(--line)}#hl .cb.on{color:var(--dim)}
+#hl .wl{color:var(--acc);text-decoration:underline;text-decoration-color:var(--hi);text-underline-offset:3px}
+#goto{color:var(--acc);font-size:.8rem}
+#pv .props{display:flex;flex-wrap:wrap;gap:.2rem 1.2rem;margin:.4rem 0 1.2rem;color:var(--dim);font:.78rem var(--mono)}#pv .props b{color:var(--acc);font-weight:500}
 #pv{display:none}
 #pv h1,#pv h2,#pv h3{font-family:var(--mono);line-height:1.3;font-weight:600;margin:1.5em 0 .4em}
 #pv h1{font-size:1.5rem;margin-top:.3em}#pv h2{font-size:1.2rem}#pv h3{font-size:1.05rem}
@@ -45,26 +54,33 @@ body{display:flex;flex-direction:column;max-width:42rem;margin:auto;padding:env(
 #menu div:has(input){display:flex;justify-content:space-between;align-items:center;gap:1.5rem}
 #menu input[type=color]{width:2rem;height:1.4rem;border:0;padding:0;background:none;cursor:pointer}
 </style>
-<div id=bar><span id=t></span><span id=acts><span id=snd hidden title="export changes">↑</span><span id=more>⋯</span></span></div>
-<textarea id=ed spellcheck=false placeholder="Start writing…"></textarea>
+<div id=bar><span id=t></span><span id=acts><span id=goto hidden>open ↗</span><span id=snd hidden title="export changes">↑</span><span id=more>⋯</span></span></div>
+<div id=wrap><div id=hl></div><textarea id=ed spellcheck=false placeholder="Start writing…"></textarea></div>
 <div id=pv></div>
 <div id=pal hidden><div id=box><input id=q placeholder="Find or create…  ( &gt; for commands )" autocomplete=off><ul id=list></ul></div></div>
 <div id=menu hidden></div>
 <script>
-const $=s=>document.querySelector(s),ed=$('#ed'),pv=$('#pv'),bar=$('#bar'),P=$('#pal'),I=$('#q'),L=$('#list'),M=$('#menu');
+const $=s=>document.querySelector(s),ed=$('#ed'),hlEl=$('#hl'),pv=$('#pv'),bar=$('#bar'),P=$('#pal'),I=$('#q'),L=$('#list'),M=$('#menu');
 const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const pins=JSON.parse(localStorage.pins||'{}');
+// Every github.io project of yours shares one localStorage, so our keys are prefixed and anything unreadable is ignored.
+const store=new Proxy({},{get:(_,k)=>localStorage.getItem('jt.'+k)??undefined,set:(_,k,v)=>(localStorage.setItem('jt.'+k,v),1),deleteProperty:(_,k)=>(localStorage.removeItem('jt.'+k),1)});
+const J=(x,d)=>{try{const v=JSON.parse(x);return v&&typeof v=='object'?v:d}catch{return d}};
+if(store.notes===undefined){ // adopt notes written by earlier versions under unprefixed keys
+  const o=J(localStorage.getItem('notes'),null);
+  if(o&&Object.keys(o).length&&Object.values(o).every(n=>n&&typeof n.t=='string'))for(const k of['notes','cur','curf','pins','was','link','ok'])if(localStorage.getItem(k)!==null)store[k]=localStorage.getItem(k);
+}
+const pins=J(store.pins,{});
 const root=document.documentElement;
 function applyTheme(t){ // your colours override the defaults; everything else is derived from these three
   for(const k of['bg','fg','acc'])t[k]?root.style.setProperty('--'+k,t[k]):root.style.removeProperty('--'+k);
   document.querySelectorAll('meta[name=theme-color]').forEach(m=>t.bg&&(m.content=t.bg));
 }
-applyTheme(JSON.parse(localStorage.theme||'{}'));
+applyTheme(J(store.theme,{}));
 const app=window.app={
-  notes:JSON.parse(localStorage.notes||'{}'),cur:localStorage.cur,cmds:{},prev:0,
+  notes:Object.fromEntries(Object.entries(J(store.notes,{})).filter(([,n])=>n&&typeof n.t=='string')),cur:store.cur,cmds:{},prev:0,
   cmd:(k,f)=>app.cmds[k]=f,
   save:()=>persist(),
-  title,md,menu,open,create,del,view,
+  title,md,hl,menu,open,create,del,view,go,
 };
 const cur=()=>app.notes[app.cur];
 function title(n){ // first non-empty line, after any --- frontmatter ---
@@ -79,8 +95,10 @@ const slug=t=>t.replace(/[\\/:*?"<>|#^\[\]]/g,'').replace(/[. ]+$/,'').slice(0,6
 function md(t){
   const out=[];let code=0,list=0;
   const inl=s=>esc(s).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\*(.+?)\*/g,'<i>$1</i>')
-    .replace(/\[\[(.+?)\]\]/g,'<a href=# data-w="$1">$1</a>').replace(/\[(.+?)\]\((https?:[^)\s]+)\)/g,'<a href="$2" target=_blank rel=noopener>$1</a>');
+    .replace(/\[\[([^\]|#]+?)(?:#([^\]|]*))?(?:\|([^\]]*))?\]\]/g,(_,w,h,a)=>`<a href=# data-w="${w}" data-h="${h||''}">${a||w+(h?' › '+h:'')}</a>`).replace(/\[(.+?)\]\((https?:[^)\s]+)\)/g,'<a href="$2" target=_blank rel=noopener>$1</a>');
+  const f=fm(t);if(f&&Object.keys(f.d).length)out.push(`<div class=props>${Object.entries(f.d).map(([k,v])=>`<span><b>${esc(k)}</b> ${esc(v.join(', '))}</span>`).join('')}</div>`);
   t.split('\n').forEach((l,i)=>{
+    if(f&&i<=f.e)return;
     if(/^```/.test(l)){out.push(code?'</pre>':'<pre>');code=!code;return}
     if(code){out.push(esc(l));return}
     const li=/^\s*[-*]\s+(.*)/.exec(l);
@@ -95,11 +113,80 @@ function md(t){
   return out.join('\n')+(list?'</ul>':'')+(code?'</pre>':'');
 }
 
+// ---- frontmatter: a --- block at the very top. We only read it (aliases, tags) and never rewrite it.
+function fm(t){
+  const l=t.split('\n');if(l[0]!='---')return null;
+  const e=l.findIndex((x,i)=>i&&(x=='---'||x=='...'));if(e<1)return null;
+  const d={};let k,m;
+  for(const x of l.slice(1,e)){
+    if(m=/^([\w-]+):\s*(.*)$/.exec(x)){k=m[1].toLowerCase();d[k]=m[2]?m[2].replace(/^\[|\]$/g,'').split(',').map(v=>v.trim().replace(/^["']|["']$/g,'')).filter(Boolean):[]}
+    else if(k&&(m=/^\s*-\s+(.*)$/.exec(x)))d[k].push(m[1].trim().replace(/^["']|["']$/g,''));
+  }
+  return{d,e};
+}
+const tagsOf=n=>(fm(n.t)?.d.tags||[]).map(x=>x.replace(/^#/,'').toLowerCase());
+const has=(n,q)=>n.t.toLowerCase().includes(q)||q[0]=='#'&&tagsOf(n).some(x=>('#'+x).startsWith(q));
+const aka=n=>{const d=fm(n.t)?.d||{};return[app.title(n),base(n),...(d.aliases||[]),...(d.alias||[])].filter(Boolean).map(x=>x.toLowerCase())};
+function go(target,heading){ // follow [[target#heading]]: open the note (matching title, filename or an alias), or create it
+  const w=target.trim().toLowerCase(),id=Object.keys(app.notes).find(i=>aka(app.notes[i]).includes(w));
+  id?open(id):create(`# ${target.trim()}\n\n`);
+  if(id&&heading){
+    const hd=heading.trim().toLowerCase(),ls=ed.value.split('\n'),i=ls.findIndex(l=>/^#{1,6}\s/.test(l)&&l.replace(/^#+\s*/,'').trim().toLowerCase()==hd);
+    if(i>=0&&hlEl.children[i]){ed.scrollTop=hlEl.children[i].offsetTop-16;hlEl.scrollTop=ed.scrollTop;const p=ls.slice(0,i).join('\n').length+(i?1:0);ed.setSelectionRange(p,p)}
+  }
+}
+
+// ---- live styling: the textarea stays the real editor (typing, undo and phone keyboards just work); its text is made
+// transparent and a styled copy is drawn behind it. Only colour/weight/underline change, never glyph widths, so lines stay aligned.
+// ponytail: monospace only, no bigger headings; notes over 200k chars aren't styled. Swap app.hl for your own styling.
+const sp=(c,x)=>`<span class="${c}">${x}</span>`;
+const INL=/(`[^`]+`)|(\*\*)(.+?)(\*\*)|(\*)([^\s*](?:[^*]*?[^\s*])?)(\*)|\[\[([^\]|#]+?)(#[^\]|]*)?(\|[^\]]*)?\]\]|\[([^\]]+)\]\((https?:[^)\s]+)\)|(^|\s)(#[A-Za-z][\w/-]*)/g;
+function tok(m){
+  if(m[1])return sp('cd',esc(m[1]));
+  if(m[2])return sp('mk','**')+sp('b',esc(m[3]))+sp('mk','**');
+  if(m[5])return sp('mk','*')+sp('em',esc(m[6]))+sp('mk','*');
+  if(m[8]){const t=esc(m[8]+(m[9]||''));return sp('mk','[[')+(m[10]?sp('mk',t+'|')+sp('wl',esc(m[10].slice(1))):sp('wl',t))+sp('mk',']]')}
+  if(m[11])return sp('mk','[')+sp('wl',esc(m[11]))+sp('mk',`](${esc(m[12])})`);
+  return esc(m[13])+sp('tg',esc(m[14]));
+}
+function inl(l){let o='',p=0,m;INL.lastIndex=0;while(m=INL.exec(l)){o+=esc(l.slice(p,m.index))+tok(m);p=INL.lastIndex}return o+esc(l.slice(p))}
+function blk(l){
+  let m;
+  if(m=/^(#{1,6}\s+)(.*)$/.exec(l))return sp('mk',esc(m[1]))+sp('h',inl(m[2]));
+  if(m=/^(>\s?)(.*)$/.exec(l))return sp('mk',esc(m[1]))+sp('q',inl(m[2]));
+  if(m=/^(\s*(?:[-*+]|\d+\.)\s+)(\[[ xX]\]\s)?(.*)$/.exec(l))return sp('mk',esc(m[1]))+(m[2]?sp('cb'+(/x/i.test(m[2])?' on':''),esc(m[2])):'')+inl(m[3]);
+  if(/^(---+|\*\*\*+)\s*$/.test(l))return sp('mk',esc(l));
+  return inl(l);
+}
+function hl(t){
+  if(t.length>2e5)return esc(t);
+  const f=fm(t);let code=0;
+  return t.split('\n').map((l,i)=>{
+    let m,h;
+    if(f&&i<=f.e)h=(i==0||i==f.e)?sp('mk',esc(l)):(m=/^([\w-]+)(:.*)$/.exec(l))?sp('fk',esc(m[1]))+sp('fm',esc(m[2])):sp('fm',esc(l));
+    else if(/^```/.test(l)){code=!code;h=sp('mk',esc(l))}
+    else h=code?sp('cd',esc(l)):blk(l);
+    return `<span>${h}</span>`;
+  }).join('\n');
+}
+const paint=()=>{hlEl.innerHTML=app.hl(ed.value)+'\n'};
+ed.addEventListener('scroll',()=>hlEl.scrollTop=ed.scrollTop);
+function linkAt(pos){ // the [[wikilink]] or http link under the caret, if any
+  const t=ed.value,s=t.lastIndexOf('\n',pos-1)+1,e=t.indexOf('\n',pos),line=t.slice(s,e<0?undefined:e),p=pos-s;
+  const re=/\[\[([^\]|#]+?)(?:#([^\]|]*))?(?:\|[^\]]*)?\]\]|\[[^\]]+\]\((https?:[^)\s]+)\)/g;let m;
+  while(m=re.exec(line))if(p>=m.index&&p<=m.index+m[0].length)return m[3]?{url:m[3]}:{w:m[1],h:m[2]};
+}
+const follow=l=>l&&(l.url?window.open(l.url,'_blank','noopener'):go(l.w,l.h));
+const upd=()=>{$('#goto').hidden=ed.selectionStart!=ed.selectionEnd||!linkAt(ed.selectionStart)};
+['keyup','input','focus'].forEach(k=>ed.addEventListener(k,upd));
+ed.addEventListener('click',e=>{upd();if(e.ctrlKey||e.metaKey)follow(linkAt(ed.selectionStart))});
+$('#goto').onclick=e=>{e.stopPropagation();follow(linkAt(ed.selectionStart))};
+
 // ---- notes
 function open(id){
   const o=cur();
   if(o&&app.cur!=id&&!o.t.trim()&&!o.f)kill(app.cur); // drop never-saved empty notes
-  app.cur=localStorage.cur=id;const n=cur();if(n.f)localStorage.curf=n.f;ed.value=n.t;head();view(0);app.save();
+  app.cur=store.cur=id;const n=cur();if(n.f)store.curf=n.f;ed.value=n.t;head();view(0);app.save();
 }
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,5);
 function create(t=''){
@@ -117,22 +204,21 @@ function del(id){
   app.save();if(!P.hidden)list();
 }
 const rm=id=>confirm(`Delete "${app.title(app.notes[id])}"?${dir?' It moves to the .trash folder.':''}`)&&del(id);
-function togglePin(n){n.p=!n.p;if(n.f){pins[n.f]=n.p;localStorage.pins=JSON.stringify(pins)}app.save()}
-function head(){$('#t').textContent=document.title=app.title(cur());$('#snd').hidden=!!dir||!changed().length}
+function togglePin(n){n.p=!n.p;if(n.f){pins[n.f]=n.p;store.pins=JSON.stringify(pins)}app.save()}
+function head(){$('#t').textContent=document.title=app.title(cur());paint();upd();$('#snd').hidden=!!dir||!changed().length}
 let tm;
 function sync(){const n=cur();n.t=ed.value;n.m=Date.now();dirty.add(app.cur);head();clearTimeout(tm);tm=setTimeout(app.save,300)}
 ed.oninput=sync;
 addEventListener('visibilitychange',()=>{clearTimeout(tm);app.save();if(!document.hidden)scan()});
 addEventListener('focus',()=>scan());
 function view(on){
-  app.prev=on;pv.style.display=on?'block':'none';ed.style.display=on?'none':'block';
+  app.prev=on;pv.style.display=on?'block':'none';$('#wrap').style.display=on?'none':'block';
   if(on)pv.innerHTML=app.md(ed.value);else ed.focus();
 }
 pv.onclick=e=>{
   const t=e.target;
   if(t.dataset.l){const ls=ed.value.split('\n');ls[t.dataset.l]=ls[t.dataset.l].replace(/\[( |x)\]/,t.checked?'[x]':'[ ]');ed.value=ls.join('\n');sync()}
-  else if(t.dataset.w){e.preventDefault();const w=t.dataset.w.toLowerCase();
-    const id=Object.keys(app.notes).find(i=>[app.title(app.notes[i]),base(app.notes[i])].some(x=>x?.toLowerCase()==w));id?open(id):create(`# ${t.dataset.w}\n\n`)}
+  else if(t.dataset.w){e.preventDefault();go(t.dataset.w,t.dataset.h)}
   else if(t.tagName!='A')view(0);
 };
 
@@ -160,7 +246,7 @@ function list(){
   const q=I.value.trim().toLowerCase();
   if(q[0]=='>')rows=Object.keys(app.cmds).filter(k=>k.includes(q.slice(1).trim())).map(k=>({l:k,go:app.cmds[k]}));
   else{
-    rows=Object.entries(app.notes).filter(([,n])=>!q||n.t.toLowerCase().includes(q))
+    rows=Object.entries(app.notes).filter(([,n])=>!q||has(n,q))
       .sort((a,b)=>(b[1].p||0)-(a[1].p||0)||b[1].m-a[1].m).map(([id,n])=>({l:(n.p?'★ ':'')+(n.t.includes('<<<<<<< this device')?'⚠ ':'')+app.title(n),id,go:()=>app.open(id)}));
     if(q&&!rows.some(r=>r.l.toLowerCase()==q))rows.push({l:'+ '+I.value.trim(),go:()=>app.create(`# ${I.value.trim()}\n\n`)});
   }
@@ -195,8 +281,8 @@ app.cmd('delete',()=>rm(app.cur));
 // Format: "@@jutyper 1", then per note "@@note <length> <id>" and its text. Import merges line by line (3-way against the
 // text at the last exchange), so edits made on both sides survive; real clashes are marked <<<<<<< ======= >>>>>>> in the note.
 // ponytail: deletes don't travel; a file renamed/moved on disk imports as a new note; huge notes (>2000 lines) conflict instead of merging.
-const was=JSON.parse(localStorage.was||'{}'),link=JSON.parse(localStorage.link||'{}'); // was: id -> text at last exchange; link: id -> file path (folder mode)
-const saveWas=()=>{localStorage.was=JSON.stringify(was);localStorage.link=JSON.stringify(link)};
+const was=J(store.was,{}),link=J(store.link,{}); // was: id -> text at last exchange; link: id -> file path (folder mode)
+const saveWas=()=>{store.was=JSON.stringify(was);store.link=JSON.stringify(link)};
 const rev=()=>Object.fromEntries(Object.entries(link).map(([i,p])=>[p,i]));
 const sid=(k,r=rev())=>{const n=app.notes[k];return n.f?r[n.f]||'p:'+n.f:k};
 const lookup=id=>app.notes[id]?id:byPath[link[id]]??(id.startsWith('p:')?byPath[id.slice(2)]:undefined);
@@ -266,12 +352,12 @@ app.cmd('import',()=>{
   }});f.click();
 });
 app.cmd('colors',()=>{ // accent / background / text; the rest of the palette follows
-  const cs=getComputedStyle(root),th=JSON.parse(localStorage.theme||'{}');
+  const cs=getComputedStyle(root),th=J(store.theme,{});
   M.replaceChildren(...[['acc','accent'],['bg','background'],['fg','text']].map(([k,l])=>{
     const d=document.createElement('div'),i=Object.assign(document.createElement('input'),{type:'color',value:cs.getPropertyValue('--'+k).trim(),
-      oninput:()=>{th[k]=i.value;localStorage.theme=JSON.stringify(th);applyTheme(th)}});
+      oninput:()=>{th[k]=i.value;store.theme=JSON.stringify(th);applyTheme(th)}});
     d.append(l,i);return d;
-  }),Object.assign(document.createElement('div'),{textContent:'reset colours',onclick:()=>{localStorage.removeItem('theme');location.reload()}}));
+  }),Object.assign(document.createElement('div'),{textContent:'reset colours',onclick:()=>{delete store.theme;location.reload()}}));
   M.hidden=0;M.style.left=Math.max(0,innerWidth/2-100)+'px';M.style.top='4rem';
 });
 
@@ -279,12 +365,12 @@ app.cmd('colors',()=>{ // accent / background / text; the rest of the palette fo
 // ponytail: whole folder is read into memory on start/focus; a file keeps its name after first save (no rename);
 // an outside edit to a note with unsaved typing loses to ours. Deletes move to .trash/.
 let dir,byPath={},hs={},scanning,working=0,q=Promise.resolve();const dirty=new Set();
-const idb=(m,...a)=>new Promise((ok,no)=>{const o=indexedDB.open('j',1);o.onupgradeneeded=()=>o.result.createObjectStore('s');o.onerror=no;
+const idb=(m,...a)=>new Promise((ok,no)=>{const o=indexedDB.open('jutyper',1);o.onupgradeneeded=()=>o.result.createObjectStore('s');o.onerror=no;
   o.onsuccess=()=>{const r=o.result.transaction('s',m=='get'?'readonly':'readwrite').objectStore('s')[m](...a);r.onsuccess=()=>ok(r.result);r.onerror=no}});
 const status=e=>{const d=$('#more');d.textContent=e?'!':'⋯';d.title=e?.message||''};
 const put=async(h,t)=>{const w=await h.createWritable();await w.write(t);await w.close()};
 async function free(t){const b=slug(t);for(let i=1;;i++){const f=b+(i>1?' '+i:'')+'.md';try{await dir.getFileHandle(f)}catch{return f}}} // never overwrite
-function persist(){if(dir)flush();else{localStorage.notes=JSON.stringify(app.notes);dirty.clear()}}
+function persist(){if(dir)flush();else{store.notes=JSON.stringify(app.notes);dirty.clear()}}
 const flush=()=>q=q.then(write);
 async function write(){
   for(const id of[...dirty]){
@@ -330,7 +416,7 @@ function refresh(){ // after outside changes: fix up what's on screen
 if(window.showDirectoryPicker)app.cmd('folder',async()=>{
   let d;try{d=await showDirectoryPicker({id:'jutyper',mode:'readwrite'})}catch{return}
   const mine=Object.entries(app.notes).filter(([,n])=>n.t.trim()&&!n.w&&!n.f); // local drafts move into the folder
-  dir=d;await idb('put',d,'dir');app.notes=Object.fromEntries(mine);byPath={};hs={};localStorage.notes='{}';
+  dir=d;await idb('put',d,'dir');app.notes=Object.fromEntries(mine);byPath={};hs={};store.notes='{}';
   mine.forEach(([i])=>dirty.add(i));
   await flush();await scan();refresh();head();
 });
@@ -344,7 +430,9 @@ Just type. The first line is the title. Everything saves itself.
 - Type > in that box to run commands
 - Right-click / long-press the title or a note for a menu
 - Ctrl+E previews; tap the preview to go back to editing
-- Link notes with [[Welcome]]; checkboxes toggle in preview
+- Link notes with double square brackets, like [[Welcome]]. Add |alias or #Heading inside them. Ctrl+click a link (or tap the open button) to follow it
+- A --- block at the top is frontmatter: aliases and tags there are understood. Type #tag in the switcher to find notes by tag
+- Checkboxes toggle in preview
 - [ ] like this one
 
 **On your computer** (Chrome or Edge): run the folder command and pick a folder, such as your Obsidian vault or one inside OneDrive. Every note becomes a plain .md file there, and changes made outside the app show up when you return to it. Deleted notes go to a .trash folder inside it.
@@ -368,11 +456,11 @@ Open the page with #safe on the end if a plugin breaks it.
     await new Promise(r=>{addEventListener('click',r,{once:true});addEventListener('keydown',r,{once:true})});
     if(await dir.requestPermission({mode:'readwrite'})!='granted')dir=0;
   }
-  if(dir){app.notes={};await scan();app.cur=byPath[localStorage.curf]}
+  if(dir){app.notes={};await scan();app.cur=byPath[store.curf]}
   // plugins: any note titled "*.js". Unseen code needs your OK. Open with #safe to skip them.
   if(location.hash!='#safe')for(const n of Object.values(app.notes).filter(n=>/\.js$/i.test(app.title(n)))){
-    const h=await sha(n.t),ok=JSON.parse(localStorage.ok||'[]');
-    if(!ok.includes(h)){if(!confirm(`Run plugin "${app.title(n)}"? It can read and change all your notes.\n\n${n.t.slice(0,300)}`))continue;localStorage.ok=JSON.stringify([...ok,h])}
+    const h=await sha(n.t),ok=J(store.ok,[]);
+    if(!ok.includes(h)){if(!confirm(`Run plugin "${app.title(n)}"? It can read and change all your notes.\n\n${n.t.slice(0,300)}`))continue;store.ok=JSON.stringify([...ok,h])}
     try{new Function('app',n.t)(app)}catch(e){alert(app.title(n)+': '+e.message)}
   }
   if(!cur()){const n=newest();n?app.cur=n:dir?create():(create(WELCOME),cur().w=1)}else if(!dir&&!window.showDirectoryPicker&&cur().t.trim())create(); // capture-only devices start each visit on a fresh note
@@ -389,6 +477,11 @@ if(location.hash=='#test'){
   const m3=(o,a,b)=>merge3(o.split('\n'),a.split('\n'),b.split('\n')),c1=m3('a\nb\nc','a\nB\nc','a\nb\nc\nd'),c2=m3('a\nb','a\nX','a\nY'),bs=parse('@@jutyper 1\n@@note 5 p:x y.md\nhe\nlo\n@@note 0 z\n\n');
   console.assert(c1.text=='a\nB\nc\nd'&&!c1.bad&&c2.bad&&c2.text.includes('<<<<<<<'),'merge3');
   console.assert(bs.length==2&&bs[0][0]=='p:x y.md'&&bs[0][1]=='he\nlo'&&bs[1][1]=='','parse');
+  const sample='---\ntags: [a, b]\naliases:\n  - Zed\n---\n# Head <x> & more\n- [x] **bold** and *it* `c` [[A#h|al]] [l](https://x.y) #tag\n> q\n```\ncode *x*\n```\n1. one\n2 * 3 * 4',dv=document.createElement('div');
+  dv.innerHTML=hl(sample);
+  console.assert(dv.textContent==sample,'overlay keeps the text identical');
+  console.assert(JSON.stringify(fm(sample).d)=='{"tags":["a","b"],"aliases":["Zed"]}'&&fm('no')==null&&fm('---\nx')==null,'frontmatter');
+  console.assert(md(sample).includes('data-w="A" data-h="h">al</a>')&&md(sample).includes('class=props')&&!md(sample).includes('<hr>'),'preview alias+props');
   console.log('md ok');
 }
 </script>
