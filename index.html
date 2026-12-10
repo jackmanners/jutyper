@@ -36,14 +36,21 @@ body{display:flex;flex-direction:column;max-width:46rem;margin:auto}
 <script>
 const $=s=>document.querySelector(s),ed=$('#ed'),pv=$('#pv'),bar=$('#bar'),P=$('#pal'),I=$('#q'),L=$('#list'),M=$('#menu');
 const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const pins=JSON.parse(localStorage.pins||'{}');
 const app=window.app={
   notes:JSON.parse(localStorage.notes||'{}'),cur:localStorage.cur,cmds:{},prev:0,
   cmd:(k,f)=>app.cmds[k]=f,
-  save:()=>localStorage.notes=JSON.stringify(app.notes),
-  title:n=>n.t.split('\n')[0].replace(/^#+\s*/,'').trim()||'untitled',
-  md,menu,open,create,del,view,
+  save:()=>persist(),
+  title,md,menu,open,create,del,view,
 };
 const cur=()=>app.notes[app.cur];
+function title(n){ // first non-empty line, after any --- frontmatter ---
+  let l=n.t.split('\n');
+  if(l[0]=='---'){const e=l.indexOf('---',1);if(e>0)l=l.slice(e+1)}
+  return(l.find(x=>x.trim())||'').replace(/^#+\s*/,'').trim()||'untitled';
+}
+const base=n=>n.f?.split('/').pop().replace(/\.md$/i,''); // Obsidian-style [[filename]] links
+const slug=t=>t.replace(/[\\/:*?"<>|#^\[\]]/g,'').replace(/[. ]+$/,'').slice(0,60).trim()||'untitled';
 
 // ---- markdown (ponytail: line-based, no nesting/numbered lists/tables; swap app.md to upgrade)
 function md(t){
@@ -68,24 +75,32 @@ function md(t){
 // ---- notes
 function open(id){
   const o=cur();
-  if(o&&app.cur!=id&&!o.t.trim())delete app.notes[app.cur];
-  app.cur=localStorage.cur=id;ed.value=cur().t;head();view(0);app.save();
+  if(o&&app.cur!=id&&!o.t.trim()&&!o.f)kill(app.cur); // drop never-saved empty notes
+  app.cur=localStorage.cur=id;const n=cur();if(n.f)localStorage.curf=n.f;ed.value=n.t;head();view(0);app.save();
 }
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,5);
 function create(t=''){
-  const id=Date.now().toString(36)+Math.random().toString(36).slice(2,5);
-  app.notes[id]={t,m:Date.now()};open(id);ed.setSelectionRange(t.length,t.length);return id;
+  const id=newId();
+  app.notes[id]={t,m:Date.now()};if(t)dirty.add(id);open(id);ed.setSelectionRange(t.length,t.length);return id;
+}
+const newest=()=>Object.keys(app.notes).sort((a,b)=>app.notes[b].m-app.notes[a].m)[0];
+function kill(id){
+  const n=app.notes[id];delete app.notes[id];
+  if(n?.f){delete byPath[n.f];delete hs[id];trash(n).catch(e=>e.name!='NotFoundError'&&status(e))}
 }
 function del(id){
-  delete app.notes[id];
-  if(id==app.cur){const n=Object.keys(app.notes).sort((a,b)=>app.notes[b].m-app.notes[a].m)[0];n?open(n):create()}
+  kill(id);
+  if(id==app.cur){const n=newest();n?open(n):create()}
   app.save();if(!P.hidden)list();
 }
-const rm=id=>confirm(`Delete "${app.title(app.notes[id])}"?`)&&del(id);
+const rm=id=>confirm(`Delete "${app.title(app.notes[id])}"?${dir?' It moves to the .trash folder.':''}`)&&del(id);
+function togglePin(n){n.p=!n.p;if(n.f){pins[n.f]=n.p;localStorage.pins=JSON.stringify(pins)}app.save()}
 function head(){$('#t').textContent=document.title=app.title(cur())}
 let tm;
-function sync(){cur().t=ed.value;cur().m=Date.now();head();clearTimeout(tm);tm=setTimeout(app.save,300)}
+function sync(){const n=cur();n.t=ed.value;n.m=Date.now();dirty.add(app.cur);head();clearTimeout(tm);tm=setTimeout(app.save,300)}
 ed.oninput=sync;
-addEventListener('visibilitychange',()=>{clearTimeout(tm);app.save()});
+addEventListener('visibilitychange',()=>{clearTimeout(tm);app.save();if(!document.hidden)scan()});
+addEventListener('focus',()=>scan());
 function view(on){
   app.prev=on;pv.style.display=on?'block':'none';ed.style.display=on?'none':'block';
   if(on)pv.innerHTML=app.md(ed.value);else ed.focus();
@@ -94,7 +109,7 @@ pv.onclick=e=>{
   const t=e.target;
   if(t.dataset.l){const ls=ed.value.split('\n');ls[t.dataset.l]=ls[t.dataset.l].replace(/\[( |x)\]/,t.checked?'[x]':'[ ]');ed.value=ls.join('\n');sync()}
   else if(t.dataset.w){e.preventDefault();const w=t.dataset.w.toLowerCase();
-    const id=Object.keys(app.notes).find(i=>app.title(app.notes[i]).toLowerCase()==w);id?open(id):create(`# ${t.dataset.w}\n\n`)}
+    const id=Object.keys(app.notes).find(i=>[app.title(app.notes[i]),base(app.notes[i])].some(x=>x?.toLowerCase()==w));id?open(id):create(`# ${t.dataset.w}\n\n`)}
   else if(t.tagName!='A')view(0);
 };
 
@@ -122,7 +137,7 @@ function list(){
   if(q[0]=='>')rows=Object.keys(app.cmds).filter(k=>k.includes(q.slice(1).trim())).map(k=>({l:k,go:app.cmds[k]}));
   else{
     rows=Object.entries(app.notes).filter(([,n])=>!q||n.t.toLowerCase().includes(q))
-      .sort((a,b)=>(b[1].p||0)-(a[1].p||0)||b[1].m-a[1].m).map(([id,n])=>({l:(n.p?'★ ':'')+app.title(n),id,go:()=>app.open(id)}));
+      .sort((a,b)=>(b[1].p||0)-(a[1].p||0)||b[1].m-a[1].m).map(([id,n])=>({l:(n.p?'★ ':'')+(n.s?'✓ ':'')+app.title(n),id,go:()=>app.open(id)}));
     if(q&&!rows.some(r=>r.l.toLowerCase()==q))rows.push({l:'+ '+I.value.trim(),go:()=>app.create(`# ${I.value.trim()}\n\n`)});
   }
   sel=0;draw();
@@ -138,7 +153,7 @@ P.onclick=e=>{if(e.target==P)P.hidden=1};
 L.onclick=e=>{if(L.lp)return L.lp=0;run(rows[e.target.closest('li')?.dataset.i])};
 ctx(L,(e,x,y)=>{
   const id=rows[e.target.closest('li')?.dataset.i]?.id;if(!id)return;const n=app.notes[id];
-  app.menu(x,y,[[n.p?'unpin':'pin',()=>{n.p=!n.p;app.save();list()}],['delete',()=>rm(id)]]);
+  app.menu(x,y,[[n.p?'unpin':'pin',()=>{togglePin(n);list()}],['delete',()=>rm(id)]]);
 });
 addEventListener('keydown',e=>{
   const m=e.ctrlKey||e.metaKey;
@@ -150,19 +165,81 @@ addEventListener('keydown',e=>{
 // ---- commands (plugins add more via app.cmd)
 app.cmd('new',()=>app.create());
 app.cmd('preview',()=>app.view(!app.prev));
-app.cmd('pin',()=>{cur().p=!cur().p;app.save()});
+app.cmd('pin',()=>togglePin(cur()));
 app.cmd('delete',()=>rm(app.cur));
-app.cmd('export',()=>{const a=Object.assign(document.createElement('a'),{href:URL.createObjectURL(new Blob([JSON.stringify(app.notes)])),download:'notes.json'});a.click()});
-app.cmd('import',()=>{const f=Object.assign(document.createElement('input'),{type:'file',onchange:async()=>{
-  try{for(const[id,n]of Object.entries(JSON.parse(await f.files[0].text())))if(!app.notes[id]||app.notes[id].m<n.m)app.notes[id]=n}catch(e){alert('Bad file: '+e.message)}
-  app.save();app.open(app.cur)}});f.click()});
+// send: share the note as a .md file (OneDrive, email, Drive...). Falls back to text share, then a download.
+// Sync-free phone capture: save the file into your synced notes folder and it shows up on the computer.
+app.cmd('send',()=>{
+  const n=cur();if(!n.t.trim())return;
+  const name=`${slug(app.title(n))} ${new Date().toISOString().slice(0,16).replace('T',' ').replace(':','')}.md`,f=new File([n.t],name,{type:'text/markdown'});
+  const done=()=>{if(!dir){n.s=Date.now();app.save();app.create()}},fail=e=>e.name!='AbortError'&&alert('Send failed: '+e.message);
+  if(navigator.canShare?.({files:[f]}))return navigator.share({files:[f]}).then(done,fail);
+  if(navigator.share)return navigator.share({title:app.title(n),text:n.t}).then(done,fail);
+  Object.assign(document.createElement('a'),{href:URL.createObjectURL(f),download:name}).click();done();
+});
 
-// ---- boot: any note titled "*.js" runs at startup. Open with #safe to skip them.
-if(location.hash!='#safe')Object.values(app.notes).filter(n=>/\.js$/i.test(app.title(n))).forEach(n=>{
-  try{new Function('app',n.t)(app)}catch(e){alert(app.title(n)+': '+e.message)}});
-if(!cur()){
-  const n=Object.keys(app.notes).sort((a,b)=>app.notes[b].m-app.notes[a].m)[0];
-  n?(app.cur=n):app.create(`# Welcome
+// ---- folder mode (desktop Chrome/Edge): notes are real .md files in a folder you pick.
+// ponytail: whole folder is read into memory on start/focus; a file keeps its name after first save (no rename);
+// an outside edit to a note with unsaved typing loses to ours. Deletes move to .trash/.
+let dir,byPath={},hs={},scanning,working=0,q=Promise.resolve();const dirty=new Set();
+const idb=(m,...a)=>new Promise((ok,no)=>{const o=indexedDB.open('j',1);o.onupgradeneeded=()=>o.result.createObjectStore('s');o.onerror=no;
+  o.onsuccess=()=>{const r=o.result.transaction('s',m=='get'?'readonly':'readwrite').objectStore('s')[m](...a);r.onsuccess=()=>ok(r.result);r.onerror=no}});
+const status=e=>{const d=$('#more');d.textContent=e?'!':'⋯';d.title=e?.message||''};
+const put=async(h,t)=>{const w=await h.createWritable();await w.write(t);await w.close()};
+async function free(t){const b=slug(t);for(let i=1;;i++){const f=b+(i>1?' '+i:'')+'.md';try{await dir.getFileHandle(f)}catch{return f}}} // never overwrite
+function persist(){if(dir)flush();else{localStorage.notes=JSON.stringify(app.notes);dirty.clear()}}
+const flush=()=>q=q.then(write);
+async function write(){
+  for(const id of[...dirty]){
+    dirty.delete(id);const n=app.notes[id];if(!n||!n.f&&!n.t.trim())continue;
+    working++;
+    try{
+      if(!n.f){n.f=await free(app.title(n));byPath[n.f]=id}
+      const h=hs[id]??=await dir.getFileHandle(n.f,{create:true});
+      await put(h,n.t);n.d=(await h.getFile()).lastModified;status();
+    }catch(e){dirty.add(id);status(e)}
+    working--;
+  }
+}
+async function trash(n){
+  const ps=n.f.split('/'),name=ps.pop();let d=dir;for(const p of ps)d=await d.getDirectoryHandle(p);
+  await put(await(await dir.getDirectoryHandle('.trash',{create:true})).getFileHandle(Date.now()+' '+name,{create:true}),n.t);
+  await d.removeEntry(name);
+}
+async function scan(){
+  if(!dir||scanning||working||dirty.size)return;
+  scanning=1;
+  try{
+    const seen=new Set();let hit=0;
+    const walk=async(d,pre)=>{for await(const[name,h]of d.entries()){
+      if(h.kind=='directory'){if(name[0]!='.')await walk(h,pre+name+'/');continue}
+      if(!/\.md$/i.test(name))continue;
+      const p=pre+name,f=await h.getFile();seen.add(p);let id=byPath[p],n=app.notes[id];
+      if(!n){id=byPath[p]=newId();n=app.notes[id]={f:p,t:'',m:0,p:!!pins[p]}}
+      hs[id]=h;
+      if(n.d!=f.lastModified){const t=await f.text();if(!dirty.has(id)){n.t=t;n.m=n.d=f.lastModified;hit=1}}
+    }};
+    await walk(dir,'');
+    if(!working&&!dirty.size)for(const[id,n]of Object.entries(app.notes))if(n.f&&!seen.has(n.f)){delete app.notes[id];delete byPath[n.f];delete hs[id];hit=1}
+    if(hit)refresh();
+  }catch(e){status(e)}
+  scanning=0;
+}
+function refresh(){ // after outside changes: fix up what's on screen
+  if(!cur()){const n=newest();n?open(n):create()}
+  else if(ed.value!=cur().t){const p=ed.selectionStart;ed.value=cur().t;ed.setSelectionRange(p,p);head();if(app.prev)view(1)}
+  if(!P.hidden)list();
+}
+if(window.showDirectoryPicker)app.cmd('folder',async()=>{
+  let d;try{d=await showDirectoryPicker({id:'jutyper',mode:'readwrite'})}catch{return}
+  const mine=Object.entries(app.notes).filter(([,n])=>n.t.trim()&&!n.w&&!n.s&&!n.f); // local drafts move into the folder
+  dir=d;await idb('put',d,'dir');app.notes=Object.fromEntries(mine);byPath={};hs={};localStorage.notes='{}';
+  mine.forEach(([i])=>dirty.add(i));
+  await flush();await scan();refresh();
+});
+
+const sha=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))].map(x=>x.toString(16).padStart(2,'0')).join('');
+const WELCOME=`# Welcome
 
 Just type. The first line is the title. Everything saves itself.
 
@@ -173,14 +250,36 @@ Just type. The first line is the title. Everything saves itself.
 - Link notes with [[Welcome]]; checkboxes toggle in preview
 - [ ] like this one
 
-**Extend it:** make a note whose first line is a JS comment ending in .js, e.g. // hello.js, and write code below. It runs at startup with the app object:
+**On your computer** (Chrome or Edge): run the folder command and pick a folder, such as your Obsidian vault or one inside OneDrive. Every note becomes a plain .md file there, and changes made outside the app show up when you return to it. Deleted notes go to a .trash folder inside it.
+
+**On your phone** notes stay on the phone until you run send. It shares the note as a .md file: choose OneDrive, email, anything. Save it into your synced folder and it appears on your computer. Sent notes clear themselves after 3 days.
+
+**Extend it:** make a note whose first line is a JS comment ending in .js, e.g. // hello.js, and write code below. It runs at startup with the app object (it asks before running new or changed code):
 
 app.cmd('hello', () => alert('hi'))
 
-Open the page with #safe on the end if a plugin breaks it. Use the export / import commands to move notes between devices.
-`);
-}
-open(app.cur);
+Open the page with #safe on the end if a plugin breaks it.
+`;
+
+// ---- boot
+(async()=>{
+  try{dir=await idb('get','dir')}catch{}
+  if(dir&&await dir.queryPermission({mode:'readwrite'})!='granted'){ // browsers re-ask each visit; needs a click
+    $('#t').textContent='Tap to open your notes folder';
+    await new Promise(r=>{addEventListener('click',r,{once:true});addEventListener('keydown',r,{once:true})});
+    if(await dir.requestPermission({mode:'readwrite'})!='granted')dir=0;
+  }
+  if(dir){app.notes={};await scan();app.cur=byPath[localStorage.curf]}
+  else for(const[i,n]of Object.entries(app.notes))if(n.s&&Date.now()-n.s>2592e5)delete app.notes[i]; // sent 3+ days ago
+  // plugins: any note titled "*.js". Unseen code needs your OK. Open with #safe to skip them.
+  if(location.hash!='#safe')for(const n of Object.values(app.notes).filter(n=>/\.js$/i.test(app.title(n)))){
+    const h=await sha(n.t),ok=JSON.parse(localStorage.ok||'[]');
+    if(!ok.includes(h)){if(!confirm(`Run plugin "${app.title(n)}"? It can read and change all your notes.\n\n${n.t.slice(0,300)}`))continue;localStorage.ok=JSON.stringify([...ok,h])}
+    try{new Function('app',n.t)(app)}catch(e){alert(app.title(n)+': '+e.message)}
+  }
+  if(!cur()){const n=newest();n?app.cur=n:dir?create():(create(WELCOME),cur().w=1)}
+  open(app.cur);
+})();
 navigator.storage?.persist?.();
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js');
 
@@ -188,6 +287,7 @@ if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.
 if(location.hash=='#test'){
   const h=md('# Hi <b>\n- [x] **a**\n- [[w]]');
   console.assert(h.includes('<h1>Hi &lt;b&gt;</h1>')&&h.includes('data-l=1 checked')&&h.includes('<b>a</b>')&&h.includes('data-w="w"')&&h.endsWith('</ul>'),h);
+  console.assert(app.title({t:'---\na: 1\n---\n\n# Real'})=='Real'&&slug('a/b: c?.')=='ab c','title/slug');
   console.log('md ok');
 }
 </script>
