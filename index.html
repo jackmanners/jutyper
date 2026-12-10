@@ -402,7 +402,12 @@ function ctx(el,fn){
   ['pointerup','pointermove','pointercancel'].forEach(k=>el.addEventListener(k,()=>clearTimeout(t)));
 }
 ctx(bar,(e,x,y)=>app.menu(x,y,Object.entries(app.cmds)));
-bar.onclick=e=>{if(bar.lp)return bar.lp=0;pal()};
+let lt=0,dbl=0; // double-tap the title bar: straight back to today
+addEventListener('pointerdown',e=>{
+  const on=e.target.closest('#bar')&&!e.target.closest('#acts')||e.target==P;
+  if(on&&e.timeStamp-lt<350){P.hidden=1;dbl=1;today();lt=0}else lt=on?e.timeStamp:0;
+},true);
+bar.onclick=e=>{if(dbl)return dbl=0;if(bar.lp)return bar.lp=0;pal()};
 for(const[b,d]of[['#pp',-1],['#pn',1]])$(b).onclick=e=>{e.stopPropagation();turn(d)};
 $('#snd').onclick=e=>{e.stopPropagation();exportNotes()};
 $('#more').onclick=e=>{e.stopPropagation();const r=e.target.getBoundingClientRect();app.menu(r.left,r.bottom,Object.entries(app.cmds))};
