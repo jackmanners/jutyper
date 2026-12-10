@@ -50,6 +50,16 @@ body{display:flex;flex-direction:column;max-width:42rem;margin:auto;padding:env(
 #list{list-style:none;margin:0;padding:.3rem;max-height:55vh;overflow:auto}
 #list li{padding:.5rem .9rem;border-radius:8px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.95rem;line-height:1.5}
 #list li:hover{background:var(--line)}#list li.on{background:var(--hi)}
+#mg{position:fixed;inset:0;z-index:8;background:var(--bg);overflow:auto;padding:1.5rem max(1rem,calc(50vw - 30rem));font:13px/1.5 var(--mono)}
+#mg h3{margin:0 0 .3rem;font-size:1rem}#mg .dim{color:var(--dim);margin:0 0 1.5rem}
+#mg section{margin-bottom:1.8rem}#mg header{display:flex;flex-wrap:wrap;gap:.3rem 1rem;align-items:baseline;margin-bottom:.4rem}
+#mg i{font-style:normal;color:var(--acc)}#mg i.conflict{color:#d9a441}
+#mg u,#mg footer u{text-decoration:none;color:var(--dim);cursor:pointer;padding:.15rem .1rem}#mg u.on,#mg u:hover{color:var(--acc)}#mg u.on{border-bottom:1px solid var(--acc)}
+#mg .r{display:grid;grid-template-columns:1fr 1fr}#mg pre{margin:0;padding:0 .6rem;white-space:pre-wrap;overflow-wrap:anywhere;min-height:1.5em;font:inherit}
+#mg pre.d{background:color-mix(in srgb,#e5484d 18%,transparent)}#mg pre.a{background:color-mix(in srgb,#3fb97a 20%,transparent)}
+#mg .gap{color:var(--dim);padding:.2rem .6rem;background:var(--line)}
+#mg footer{position:sticky;bottom:0;display:flex;gap:2rem;padding:.8rem 0;background:var(--bg);font-size:.95rem}#mg footer u{color:var(--acc)}
+@media(max-width:640px){#mg .r{grid-template-columns:1fr}#mg pre.e{display:none}}
 #list small{color:var(--dim);margin-left:.8rem;font-size:.8rem}
 #menu{position:fixed;z-index:9;min-width:9.5rem;padding:.3rem;background:var(--bg);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 40px #0005;animation:u .12s}
 #menu div{padding:.5rem .9rem;border-radius:8px;cursor:pointer;font-size:.95rem}#menu div:hover{background:var(--hi)}
@@ -61,6 +71,7 @@ body{display:flex;flex-direction:column;max-width:42rem;margin:auto;padding:env(
 <div id=pv></div>
 <div id=pal hidden><div id=box><input id=q placeholder="Find or create…   @ notebooks   &gt; commands" autocomplete=off><ul id=list></ul></div></div>
 <div id=menu hidden></div>
+<div id=mg hidden></div>
 <script>
 const $=s=>document.querySelector(s),ed=$('#ed'),hlEl=$('#hl'),pv=$('#pv'),bar=$('#bar'),P=$('#pal'),I=$('#q'),L=$('#list'),M=$('#menu');
 const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -409,16 +420,57 @@ function parse(s){ // -> [[id,text],...], or null if it isn't a bundle
   }
   return out;
 }
-function absorb(id,t){ // merge one incoming note; returns what happened
+function plan(id,t){ // what merging one incoming note would do, without doing it
   const k=lookup(id);
-  if(!k){const key=dir?newId():id;app.notes[key]={t,m:Date.now()};if(dir)app.notes[key].sid=id;dirty.add(key);was[id]=t;return'new'}
-  const n=app.notes[k],B=was[id];was[id]=t;
-  if(n.t===t)return'same';
+  if(!k)return{id,t,kind:'new',text:t,a:''};
+  const n=app.notes[k],B=was[id];
+  if(n.t===t)return{id,t,kind:'same'};
   const A=n.t.split('\n'),T=t.split('\n'),m=lcs(A,T); // no shared history yet: treat the lines both have as the ancestor
   const r=merge3(B===undefined?A.filter((_,i)=>m[i]>=0):B.split('\n'),A,T);
-  if(r.text===n.t)return'same';
-  n.t=r.text;n.m=Date.now();dirty.add(k);
-  return r.bad?'conflict':'merged';
+  return r.text===n.t?{id,t,kind:'same'}:{id,t,k,kind:r.bad?'conflict':'merged',a:n.t,text:r.text};
+}
+function apply(p,how){ // how: merge (the plan), mine (keep ours), theirs (take incoming), skip
+  if(how=='skip')return;
+  was[p.id]=p.t;
+  if(p.kind=='new'){const key=dir?newId():p.id;app.notes[key]={t:p.t,m:Date.now()};if(dir)app.notes[key].sid=p.id;dirty.add(key);return}
+  if(p.kind=='same')return;
+  const n=app.notes[p.k],t=how=='theirs'?p.t:how=='mine'?n.t:p.text;
+  if(t!==n.t){n.t=t;n.m=Date.now();dirty.add(p.k)}
+}
+// side-by-side diff rows [left,right], lines unchanged for more than 2 rows from a change are collapsed to [null,null,n]
+function diff(a,b){
+  const A=a?a.split('\n'):[],B=b.split('\n'),m=lcs(A,B),rows=[];let j=0,d=[],s=[];
+  const flush=()=>{for(let k=0;k<Math.max(d.length,s.length);k++)rows.push([d[k],s[k]]);d=[];s=[]};
+  for(let i=0;i<A.length;i++){
+    if(m[i]<0){d.push(A[i]);continue}
+    while(j<m[i])s.push(B[j++]);
+    flush();rows.push([A[i],B[j++],1]);
+  }
+  while(j<B.length)s.push(B[j++]);
+  flush();
+  const out=[];
+  rows.forEach((r,i)=>{
+    if(rows.slice(Math.max(0,i-2),i+3).some(x=>!x[2]))out.push(r);
+    else{const g=out[out.length-1];if(g?.gap)g.gap++;else out.push(Object.assign([],{gap:1}))}
+  });
+  return out;
+}
+const MG=$('#mg');
+function review(ps){ // show every note the merge would change next to what you have; resolves to [how per note] or null
+  return new Promise(done=>{
+    const how=ps.map(()=>'merge');
+    const paint=()=>{
+      MG.innerHTML=`<h3>Merging notebooks</h3><p class=dim>Left is what you have, right is what you'd have after. Pick per page; nothing changes until you apply.</p>`+
+      ps.map((p,i)=>`<section><header><b>${esc(app.title({t:p.text}))}</b> <i class=${p.kind}>${p.kind=='new'?'new page':p.kind=='conflict'?'clash':'merged'}</i>`+
+        (p.kind=='new'?['merge:add','skip:skip']:['merge:merge','mine:keep mine','theirs:take theirs','skip:skip']).map(x=>x.split(':')).map(([h,l])=>`<u data-i=${i} data-h=${h} class="${how[i]==h?'on':''}">${l}</u>`).join('')+
+        `</header>${how[i]=='skip'?'':diff(p.a,how[i]=='theirs'?p.t:how[i]=='mine'?p.a:p.text).map(r=>r.gap?`<div class=gap>⋯ ${r.gap} unchanged</div>`:`<div class=r><pre class="${r[0]==null?'e':r[2]?'':'d'}">${esc(r[0]??'')}</pre><pre class="${r[1]==null?'e':r[2]?'':'a'}">${esc(r[1]??'')}</pre></div>`).join('')}</section>`).join('')+
+      `<footer><u id=go>apply</u><u id=no>cancel</u></footer>`;
+    };
+    MG.onclick=e=>{const t=e.target;
+      if(t.dataset.h){how[t.dataset.i]=t.dataset.h;paint()}
+      else if(t.id=='go'||t.id=='no'){MG.hidden=1;done(t.id=='go'?how:null)}};
+    MG.hidden=0;MG.scrollTop=0;paint();
+  });
 }
 const dl=f=>Object.assign(document.createElement('a'),{href:URL.createObjectURL(f),download:f.name}).click();
 async function exportNotes(){ // every note (the other device's state is unknown; import sorts out what's new). Share sheet if allowed, else a download
@@ -430,16 +482,20 @@ async function exportNotes(){ // every note (the other device's state is unknown
   snap.forEach(([i,t])=>was[i]=t);saveWas();head();
 }
 app.cmd('export',()=>exportNotes());
-app.cmd('import',()=>{
+app.cmd('merge',()=>{ // bring in another notebook (an export file): review the differences, then apply
   const f=Object.assign(document.createElement('input'),{type:'file',multiple:true,accept:'.txt,.md,text/plain,text/markdown',onchange:async()=>{
-    const r={new:0,merged:0,conflict:0,same:0};
+    const ps=[];
     for(const file of f.files){
       const s=await file.text();let items;
       try{items=parse(s)}catch(e){alert(`${file.name}: ${e.message}`);continue}
-      for(const[id,t]of items||[['f:'+file.name,s]])if(t.trim())r[absorb(id,t)]++;
+      for(const[id,t]of items||[['f:'+file.name,s]])if(t.trim())ps.push(plan(id,t));
     }
+    const todo=ps.filter(p=>p.kind!='same');
+    for(const p of ps)if(p.kind=='same'&&lookup(p.id))was[p.id]=p.t; // identical: just record the exchange
+    if(!todo.length){saveWas();return alert('Already in sync.')}
+    const how=await review(todo);
+    if(how)todo.forEach((p,i)=>apply(p,how[i]));
     saveWas();app.save();refresh();head();
-    alert(`Imported: ${r.new} new, ${r.merged} merged, ${r.conflict} with clashes (marked <<<<<<< in the note), ${r.same} unchanged.`);
   }});f.click();
 });
 app.cmd('colors',()=>{ // accent / background / text; the rest of the palette follows
@@ -528,7 +584,7 @@ Just type. The first line is the title. Everything saves itself.
 
 **On your computer** (Chrome or Edge): run the folder command and pick a folder, such as your Obsidian vault or one inside OneDrive. Every note becomes a plain .md file there, and changes made outside the app show up when you return to it. Deleted notes go to a .trash folder inside it.
 
-**Moving notes between devices:** notes live in this browser. The up-arrow button (it appears when something hasn't been exported yet), or the export command, saves all your notes as one .txt file: share it to OneDrive, email, anything. On the other device run import and pick it. New notes are added and edits are merged line by line against what the two devices last shared; clashes are marked with <<<<<<< so you can sort them out. Deletes don't travel.
+**Moving notes between devices:** notes live in this browser. The up-arrow button (it appears when something hasn't been exported yet), or the export command, saves all your notes as one .txt file: share it to OneDrive, email, anything. On the other device run merge and pick it. You get a side-by-side review of every page that would change (left is what you have, right is what you'd end up with), and can merge, keep yours, take theirs or skip each one. Edits are merged line by line against what the two devices last shared; true clashes are marked with <<<<<<< inside the page. Deletes don't travel.
 
 **Looks:** run colors to change the accent, background and text colours.
 
