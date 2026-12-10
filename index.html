@@ -180,12 +180,9 @@ function step(n){ // previous/next day relative to the open daily note (or today
 const DT=/^(\d{4}-\d\d)-(\d\d)$/;
 const dated=()=>Object.entries(app.notes).map(([id,n])=>[id,DT.exec(app.title(n))]).filter(x=>x[1]).sort((a,b)=>a[1][0]<b[1][0]?-1:1);
 const wd=t=>new Date(+t.slice(0,4),t.slice(5,7)-1,+t.slice(8,10)).toLocaleDateString(undefined,{weekday:'short'}).toLowerCase();
-function target(d,month){ // where a flick lands: the next page that exists, or (month) the first page of the next notebook; 'today' past the last page
-  const p=dated(),i=p.findIndex(x=>x[0]==app.cur);
-  if(!month){const j=i<0?p.length-1:i+d;return p[j]?p[j][0]:d>0&&app.title(cur())!=day?'today':undefined}
-  const ym=i<0?day.slice(0,7):p[i][1][1];
-  if(d>0)return p.find(x=>x[1][1]>ym)?.[0];
-  const pm=p.filter(x=>x[1][1]<ym).pop()?.[1][1];return p.find(x=>x[1][1]==pm)?.[0];
+function target(d,month){ // the calendar day a swipe lands on: yesterday/tomorrow, or the 1st of the neighbouring month. Blank days are created on arrival and dropped if left empty.
+  const m=DT.test(app.title(cur()))&&app.title(cur()).split('-').map(Number);
+  return m?ymd(month?new Date(m[0],m[1]-1+d,1):new Date(m[0],m[1]-1,m[2]+d)):day; // from a loose page, swipe goes back to today
 }
 function flip(d,fn){ // slide the page away, swap, slide the new one in from the other side
   const e=app.prev?pv:$('#wrap'),T='transform .12s,opacity .12s';
@@ -197,10 +194,9 @@ function toast(t){const e=$('#ts');e.textContent=t;e.hidden=0;clearTimeout(e.t);
 function turn(d,month){ // d: +1 next, -1 previous
   const t=target(d,month),kb=document.activeElement==ed;
   flip(d,()=>{
-    if(!t)return;
-    t=='today'?today():open(t);
+    go(t);
     if(!kb)ed.blur(); // don't pop the phone keyboard just for turning a page
-    if(month)toast(DT.exec(app.title(cur()))?.[1]||'');
+    if(month)toast(t.slice(0,7));
   });
 }
 
@@ -349,13 +345,14 @@ $('#goto').onclick=e=>{e.stopPropagation();follow(linkAt(ed.selectionStart))};
 // ---- notes
 function open(id){
   const o=cur();
-  if(o&&app.cur!=id&&!o.t.trim()&&!o.f)kill(app.cur); // drop never-saved empty notes
+  if(o&&app.cur!=id&&blank(o))kill(app.cur); // drop never-saved empty notes, and blank days you only flicked past
   app.cur=store.cur=id;const n=cur();if(n.f)store.curf=n.f;ed.value=n.t;head();view(0);app.save();
 }
+const blank=n=>!n.f&&(!n.t.trim()||/^# \d{4}-\d\d-\d\d\s*$/.test(n.t)); // nothing written yet
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,5);
 function create(t=''){
   const id=newId();
-  app.notes[id]={t,m:Date.now()};if(t)dirty.add(id);open(id);ed.setSelectionRange(t.length,t.length);return id;
+  app.notes[id]={t,m:Date.now()};if(!blank(app.notes[id]))dirty.add(id);open(id);ed.setSelectionRange(t.length,t.length);return id;
 }
 const newest=()=>Object.keys(app.notes).sort((a,b)=>app.notes[b].m-app.notes[a].m)[0];
 function kill(id){
