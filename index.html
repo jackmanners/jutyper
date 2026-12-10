@@ -97,10 +97,20 @@ html,body,#ed,#pv,#bk,#mg{touch-action:pan-y} /* we handle sideways swipes and p
 @media(max-width:640px){#mg .r{grid-template-columns:1fr}#mg pre.e{display:none}}
 #menu{position:fixed;z-index:9;min-width:9.5rem;background:var(--bg);border:1px solid var(--fg);animation:u .12s var(--ease);font-family:var(--mono)}
 #menu div{padding:.55rem .9rem;cursor:pointer;font-size:.85rem;border-bottom:1px solid var(--line)}#menu div:last-child{border:0}#menu div:hover{background:var(--hl);color:#111110}
+#fc{display:flex;flex-wrap:wrap;gap:.35rem .5rem;padding:.6rem 1.25rem;border-bottom:1px solid var(--line);font:.72rem var(--mono)}
+#fc span{cursor:pointer;background:var(--line);padding:.2rem .55rem;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}#fc b{font-weight:500;margin-right:.2rem}#fc span:hover{background:var(--hi)}
+#hl .chip{background:var(--line)}#hl .chip.in{animation:fl 1.1s var(--ease)}#hl .sec{color:transparent;background:var(--dim)}
+@keyframes fl{from{background:var(--hl);opacity:.25}}
+#pv a.ch{background:var(--line);font:.85em var(--mono);padding:.1em .45em}
+#pw{position:fixed;inset:0;z-index:10;display:grid;place-items:center;background:#11111188;animation:f .15s}
+#pw form{width:min(22rem,90vw);background:var(--bg);border:1px solid var(--fg);padding:1.1rem 1.2rem;font:.8rem/1.5 var(--mono);display:flex;flex-direction:column;gap:.6rem}
+#pw p{margin:0}#pw small{color:var(--dim)}#pw input{padding:.55rem .6rem;border:1px solid var(--fg);background:none;color:inherit;font:inherit;outline:0}
+#pw button{font:inherit;background:none;color:inherit;border:0;border-bottom:2px solid var(--hl);padding:.2rem 0;margin-right:1rem;cursor:pointer}
 #menu div:has(input){display:flex;justify-content:space-between;align-items:center;gap:1.5rem}
 #menu input[type=color]{width:2rem;height:1.4rem;border:0;padding:0;background:none;cursor:pointer}
 </style>
 <div id=bar><span id=t></span><span id=acts><span id=pg hidden><span id=pp>‹</span> <span id=pn>›</span></span><span id=goto hidden>open ↗</span><span id=more>⋯</span></span></div>
+<div id=fc hidden></div>
 <div id=wrap><div id=hl></div><textarea id=ed spellcheck=false placeholder="Start writing…"></textarea></div>
 <div id=pv></div>
 <div id=pal hidden><div id=box><input id=q placeholder="Find or create…   @ notebooks   &gt; commands" autocomplete=off><ul id=list></ul></div></div>
@@ -143,7 +153,7 @@ const slug=t=>t.replace(/[\\/:*?"<>|#^\[\]]/g,'').replace(/[. ]+$/,'').slice(0,6
 function md(t){
   const out=[];let code=0,list=0;
   const inl=s=>esc(s).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\*(.+?)\*/g,'<i>$1</i>')
-    .replace(/\[\[([^\]|#]+?)(?:#([^\]|]*))?(?:\|([^\]]*))?\]\]/g,(_,w,h,a)=>`<a href=# data-w="${w}" data-h="${h||''}">${a||w+(h?' › '+h:'')}</a>`).replace(/\[(.+?)\]\((https?:[^)\s]+)\)/g,'<a href="$2" target=_blank rel=noopener>$1</a>');
+    .replace(/\[\[([^\]|#]+?)(?:#([^\]|]*))?(?:\|([^\]]*))?\]\]/g,(_,w,h,a)=>`<a href=# data-w="${w}" data-h="${h||''}">${a||w+(h?' › '+h:'')}</a>`).replace(/\[([^\]]+)\]\(fact:([\w-]+)\)/g,'<a href=# class=ch data-f="$2">$1</a>').replace(/\[(.+?)\]\((https?:[^)\s]+)\)/g,'<a href="$2" target=_blank rel=noopener>$1</a>');
   const f=fm(t);if(f&&Object.keys(f.d).length)out.push(`<div class=props>${Object.entries(f.d).map(([k,v])=>`<span><b>${esc(k)}</b> ${esc(v.join(', '))}</span>`).join('')}</div>`);
   t.split('\n').forEach((l,i)=>{
     if(f&&i<=f.e)return;
@@ -303,12 +313,14 @@ function unindex(id){
   for(const w of new Set(words(ixt.get(id)||''))){const m=idx.get(w);m?.delete(id);if(m&&!m.size)idx.delete(w)}
   ixt.delete(id);
 }
-function reindex(){
+function reindex(){ // a page's text plus its plain facts (labels of secrets too, never their values)
+  const by={};for(const f of Object.values(facts))by[f.pg]=(by[f.pg]||'')+'\n'+f.l+(f.s?'':' '+f.v);
   for(const id of [...ixt.keys()])if(!app.notes[id])unindex(id);
   for(const[id,n]of Object.entries(app.notes)){
-    if(ixt.get(id)===n.t)continue;
-    unindex(id);ixt.set(id,n.t);const c=new Map();
-    for(const w of words(n.t))c.set(w,(c.get(w)||0)+1);
+    const x=n.t+(by[app.title(n).toLowerCase()]||'')+(base(n)&&by[base(n).toLowerCase()]||'');
+    if(ixt.get(id)===x)continue;
+    unindex(id);ixt.set(id,x);const c=new Map();
+    for(const w of words(x))c.set(w,(c.get(w)||0)+1);
     for(const[w,k]of c){let m=idx.get(w);if(!m)idx.set(w,m=new Map());m.set(id,k)}
   }
 }
@@ -330,6 +342,7 @@ function search(q){
     if(needles.length){
       ln=ls.findIndex(l=>needles.some(x=>l.toLowerCase().includes(x)));
       if(ln>=0&&ls[ln].replace(/^#+\s*/,'').trim()!=ti){const l=ls[ln].trim(),p=Math.max(0,l.toLowerCase().indexOf(needles.find(x=>l.toLowerCase().includes(x)))-30);s=(p?'…':'')+l.slice(p,p+100)}
+      else if(ln<0){const f=Object.values(facts).find(f=>f.pg==tl&&needles.some(x=>(f.l+' '+(f.s?'':f.v)).toLowerCase().includes(x)));if(f)s=f.l+(f.s?' 🔒':': '+f.v)}
     }
     return{id,n,ln,s,sc:(hit?.get(id)||0)+(ws.some(w=>tl.includes(w))?6:0)+(n.p?2:0)};
   }).sort((a,b)=>b.sc-a.sc||b.n.m-a.n.m);
@@ -339,8 +352,10 @@ function search(q){
 // transparent and a styled copy is drawn behind it. Only colour/weight/underline change, never glyph widths, so lines stay aligned.
 // ponytail: monospace only, no bigger headings; notes over 200k chars aren't styled. Swap app.hl for your own styling.
 const sp=(c,x)=>`<span class="${c}">${x}</span>`;
-const INL=/(`[^`]+`)|(\*\*)(.+?)(\*\*)|(\*)([^\s*](?:[^*]*?[^\s*])?)(\*)|\[\[([^\]|#]+?)(#[^\]|]*)?(\|[^\]]*)?\]\]|\[([^\]]+)\]\((https?:[^)\s]+)\)|(^|\s)(#[A-Za-z][\w/-]*)/g;
+const INL=/(`[^`]+`)|(\*\*)(.+?)(\*\*)|(\*)([^\s*](?:[^*]*?[^\s*])?)(\*)|\[\[([^\]|#]+?)(#[^\]|]*)?(\|[^\]]*)?\]\]|\[([^\]]+)\]\((https?:[^)\s]+)\)|(^|\s)(#[A-Za-z][\w/-]*)|\[([^\]]+)\]\(fact:([\w-]+)\)|(\|\|)([^\n]*?)(\|\||$)/g;
 function tok(m){
+  if(m[15])return sp('mk','[')+sp('chip'+(fresh.has(m[16])?' in':''),esc(m[15]))+sp('mk',`](fact:${esc(m[16])})`);
+  if(m[17])return sp('mk','||')+sp('sec',esc(m[18]))+sp('mk',esc(m[19]));
   if(m[1])return sp('cd',esc(m[1]));
   if(m[2])return sp('mk','**')+sp('b',esc(m[3]))+sp('mk','**');
   if(m[5])return sp('mk','*')+sp('em',esc(m[6]))+sp('mk','*');
@@ -372,18 +387,138 @@ const paint=()=>{hlEl.innerHTML=app.hl(ed.value)+'\n'};
 ed.addEventListener('scroll',()=>hlEl.scrollTop=ed.scrollTop);
 function linkAt(pos){ // the [[wikilink]] or http link under the caret, if any
   const t=ed.value,s=t.lastIndexOf('\n',pos-1)+1,e=t.indexOf('\n',pos),line=t.slice(s,e<0?undefined:e),p=pos-s;
-  const re=/\[\[([^\]|#]+?)(?:#([^\]|]*))?(?:\|[^\]]*)?\]\]|\[[^\]]+\]\((https?:[^)\s]+)\)/g;let m;
-  while(m=re.exec(line))if(p>=m.index&&p<=m.index+m[0].length)return m[3]?{url:m[3]}:{w:m[1],h:m[2]};
+  const re=/\[\[([^\]|#]+?)(?:#([^\]|]*))?(?:\|[^\]]*)?\]\]|\[[^\]]+\]\((https?:[^)\s]+)\)|\[[^\]]+\]\(fact:([\w-]+)\)/g;let m;
+  while(m=re.exec(line))if(p>=m.index&&p<=m.index+m[0].length)return m[4]?{f:m[4]}:m[3]?{url:m[3]}:{w:m[1],h:m[2]};
 }
-const follow=l=>l&&(l.url?window.open(l.url,'_blank','noopener'):go(l.w,l.h));
-const upd=()=>{$('#goto').hidden=ed.selectionStart!=ed.selectionEnd||!linkAt(ed.selectionStart)};
+const follow=l=>l&&(l.f?showFact(l.f):l.url?window.open(l.url,'_blank','noopener'):go(l.w,l.h));
+const upd=()=>{const l=ed.selectionStart==ed.selectionEnd&&linkAt(ed.selectionStart);$('#goto').hidden=!l;if(l)$('#goto').textContent=l.f?'show':'open ↗'};
 ['keyup','input','focus'].forEach(k=>ed.addEventListener(k,upd));
 ed.addEventListener('click',e=>{upd();if(e.ctrlKey||e.metaKey)follow(linkAt(ed.selectionStart))});
 $('#goto').onclick=e=>{e.stopPropagation();follow(linkAt(ed.selectionStart))};
 
+// ---- facts: a label and a value filed onto the page they're about, and replaced in the daily note by a small chip.
+//   ||label: value||  (or ||label | value||) is a secret: encrypted with your passphrase.   label:: value  is a plain fact.
+// Which page: the [[link]] on that line, else the nearest one above in the same paragraph, else the page it was typed in, else "unfiled".
+// ponytail: passphrase-derived key per secret (PBKDF2 600k + AES-GCM; fine for a handful of reveals, no bulk decrypt); no recovery if the
+// passphrase is lost; deleting a fact doesn't travel in sync; facts live in localStorage even in folder mode (they travel in the book file).
+const facts=J(store.facts,{}); // id -> {pg,l,m,v,h?} plain  |  {pg,l,m,s:1,x,iv,c} secret (salt, iv, ciphertext in base64)
+const saveFacts=()=>store.facts=JSON.stringify(facts);
+const fresh=new Set(); // chips that just landed (they flash once)
+const SEC=/\|\|\s*([^|:\n]+?)\s*[:|]\s*(.+?)\s*\|\|/,SECG=new RegExp(SEC.source,'g');
+const mask=t=>t.includes('||')?t.split('\n').map(l=>(l.split('||').length-1)%2?l.slice(0,l.lastIndexOf('||')):l).join('\n'):t; // a secret still being typed never reaches storage
+const lastLink=l=>{let m,r;const re=/\[\[([^\]|#]+)/g;while(m=re.exec(l))r=m[1].trim().toLowerCase();return r};
+function pageFor(L,i){
+  let r=lastLink(L[i]);
+  for(let j=i-1;!r&&j>=0&&L[j].trim();j--)r=lastLink(L[j]);
+  return r||(DT.test(app.title(cur()))?'':app.title(cur()).toLowerCase());
+}
+function putFact(pg,l,f){ // new fact, or update the one with the same page and label (plain facts keep their old values)
+  const k=Object.keys(facts).find(i=>facts[i].pg==pg&&facts[i].l.toLowerCase()==l.toLowerCase())||'f'+newId(),o=facts[k];
+  if(o&&!o.s&&!f.s&&o.v!==f.v)f.h=[{v:o.v,m:o.m},...(o.h||[])].slice(0,10);
+  facts[k]={pg,l,m:Date.now(),...f};saveFacts();fresh.add(k);setTimeout(()=>{fresh.delete(k);paint()},1200);return k;
+}
+const lineOf=(t,i)=>t.slice(0,i).split('\n').length-1;
+function plain(){ // every  label:: value  outside code and frontmatter (the line being typed on waits until you leave it)
+  if(!cur())return;
+  const t=ed.value;if(!t.includes('::'))return;
+  const c=ed.selectionStart,cl=lineOf(t,c),col=Math.max(0,c-(t.lastIndexOf('\n',c-1)+1)),skip=document.activeElement==ed?cl:-1,e=fm(t)?.e??-1,L=t.split('\n');let fence=0,ch=0;
+  const out=L.map((l,i)=>{
+    if(/^```/.test(l))fence=!fence;
+    if(fence||i<=e||i==skip||!l.includes('::'))return l;
+    let o='',m;
+    while(m=/(?:^|[ \t,;(])((?:[\p{L}\p{N}_'-]+ )?[\p{L}\p{N}_'-]+)::[ \t]+([^;]*[^;\s])/u.exec(l)){
+      const k=putFact(pageFor(L,i),m[1],{v:m[2].trim()});
+      o+=l.slice(0,m.index+(/^[ \t,;(]/.test(m[0])?1:0))+`[▸ ${m[1].replace(/[\[\]()]/g,'')}](fact:${k})`;l=l.slice(m.index+m[0].length).replace(/^;\s*/,'');ch=1;
+    }
+    return o+l;
+  });
+  if(!ch)return;
+  ed.value=out.join('\n');const p=out.slice(0,cl).join('\n').length+(cl?1:0)+Math.min(col,out[cl].length);ed.setSelectionRange(p,p);sync();
+}
+function strip(){ // the page's own facts, above the text
+  const n=cur(),ks=[app.title(n).toLowerCase(),base(n)?.toLowerCase()],fc=$('#fc');
+  const h=Object.entries(facts).filter(([,f])=>ks.includes(f.pg)).sort((a,b)=>!!a[1].s-!!b[1].s||a[1].l.localeCompare(b[1].l))
+    .map(([k,f])=>`<span data-f="${k}"><b>${esc(f.l)}</b>${f.s?'🔒':esc(f.v.length>28?f.v.slice(0,27)+'…':f.v)}</span>`).join('');
+  if(fc.dataset.h!==h)fc.dataset.h=fc.innerHTML=h;fc.hidden=!h;
+}
+$('#fc').onclick=e=>{const k=e.target.closest('[data-f]')?.dataset.f;k&&showFact(k)};
+
+// ---- vault: secrets are sealed with a key made from your passphrase, which is kept in memory only (5 idle minutes, then it forgets).
+let pw,pwT,ul,busy,declined=0;
+const b64=u=>btoa(String.fromCharCode(...u)),unb=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)),enc=new TextEncoder();
+const kdf=async(p,salt)=>crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:6e5,hash:'SHA-256'},await crypto.subtle.importKey('raw',enc.encode(p),'PBKDF2',0,['deriveKey']),{name:'AES-GCM',length:256},0,['encrypt','decrypt']);
+async function seal(p,v){
+  const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+  return{x:b64(salt),iv:b64(iv),c:b64(new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},await kdf(p,salt),enc.encode(v))))};
+}
+const unseal=async(p,f)=>new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb(f.iv)},await kdf(p,unb(f.x)),unb(f.c)));
+const arm=()=>{clearTimeout(pwT);pwT=setTimeout(()=>pw=null,3e5)};
+function ask(msg,two){ // small passphrase dialog -> string or null
+  return new Promise(ok=>{
+    const d=document.createElement('div');d.id='pw';
+    d.innerHTML=`<form><p>${msg}</p><input type=password autocomplete=off placeholder=passphrase>${two?'<input type=password autocomplete=off placeholder="again">':''}<div><button>ok</button><button type=button>cancel</button></div></form>`;
+    const f=d.firstChild,[a,b]=f.querySelectorAll('input');
+    f.onsubmit=e=>{e.preventDefault();if(two&&a.value!=b.value){f.firstChild.textContent='Those differ. Try again.';return}d.remove();ok(a.value||null)};
+    f.querySelector('button[type=button]').onclick=()=>{d.remove();ok(null)};
+    d.onkeydown=e=>{if(e.key=='Escape'){d.remove();ok(null)}};
+    document.body.append(d);a.focus();
+  });
+}
+function unlock(){
+  if(pw){arm();return pw}
+  return ul||(ul=(async()=>{
+    const ex=Object.values(facts).find(f=>f.s);
+    for(;;){
+      const p=await ask(ex?'Vault passphrase':'New vault. Choose a passphrase. It is never stored, and nothing can recover it.',!ex);
+      if(!p)return null;
+      if(ex)try{await unseal(p,ex)}catch{toast('WRONG PASSPHRASE');continue}
+      pw=p;arm();return p;
+    }
+  })().finally(()=>ul=null));
+}
+async function secrets(){ // seal every ||label: value|| in the open note and swap it for a chip
+  if(busy)return;
+  if(Date.now()<declined)return sync();
+  busy=1;let again=0;
+  try{
+    const p=await unlock();
+    if(!p){declined=Date.now()+6e4;toast('SECRET STILL IN NOTE');return sync()}
+    const t=ed.value,L=t.split('\n'),c0=ed.selectionStart;let o='',last=0,d=0,inside;
+    for(const m of t.matchAll(SECG)){
+      const l=m[1].replace(/[\[\]()]/g,'').trim(),k=putFact(pageFor(L,lineOf(t,m.index)),l,{s:1,...await seal(p,m[2].trim())}),r=`[🔒 ${l}](fact:${k})`,e=m.index+m[0].length;
+      o+=t.slice(last,m.index)+r;last=e;
+      if(e<=c0)d+=r.length-m[0].length;else if(m.index<c0)inside=o.length;
+    }
+    if(ed.value!==t)again=1;
+    else{ed.value=o+t.slice(last);const q=inside??c0+d;ed.setSelectionRange(q,q);sync()}
+  }catch(e){toast('VAULT ERROR');console.error(e)}
+  finally{busy=0}
+  if(again)secrets();
+}
+async function showFact(id){
+  const f=facts[id];if(!f)return toast('NOT ON THIS DEVICE');
+  let v=f.v;
+  if(f.s){const p=await unlock();if(!p)return;try{v=await unseal(p,f)}catch{return toast('CANNOT DECRYPT')}}
+  const d=document.createElement('div');d.id='pw';
+  d.innerHTML=`<form><p><b>${esc(f.l)}</b><br><small>${esc(f.pg||'unfiled')}${f.s?' · secret':''}</small></p><input readonly type=${f.s?'password':'text'} value="${esc(v)}">`+
+    (f.h?.length?`<small>was: ${esc(f.h.map(x=>x.v).join(' · '))}</small>`:'')+
+    `<div>${['copy',f.s&&'show','remove','close'].filter(Boolean).map(x=>`<button type=button data-a=${x}>${x}</button>`).join('')}</div></form>`;
+  const inp=d.querySelector('input');
+  d.onclick=e=>{
+    const a=e.target.dataset.a;
+    if(e.target==d||a=='close')d.remove();
+    else if(a=='copy'){navigator.clipboard.writeText(v);toast('COPIED');if(f.s)setTimeout(()=>navigator.clipboard.writeText('').catch(()=>0),3e4)}
+    else if(a=='show')inp.type=inp.type=='password'?'text':'password';
+    else if(a=='remove'&&confirm(`Remove "${f.l}"? The chip stays in your notes but points at nothing.`)){delete facts[id];saveFacts();d.remove();strip()}
+  };
+  d.onkeydown=e=>e.key=='Escape'&&d.remove();
+  document.body.append(d);d.querySelector('button').focus();
+}
+app.cmd('details',()=>{pal();I.value='$';list()});
+
 // ---- notes
 function open(id){
-  const o=cur();
+  const o=cur();if(o)plain();
   if(o&&app.cur!=id&&blank(o))kill(app.cur); // drop never-saved empty notes, and blank days you only flicked past
   app.cur=store.cur=id;const n=cur();if(n.f)store.curf=n.f;ed.value=n.t;head();view(0);app.save();
 }
@@ -410,12 +545,14 @@ function heading(n){ // big serif date (or title) above the page
   const d=new Date(+t.slice(0,4),t.slice(5,7)-1,+t.slice(8,10)),f=o=>d.toLocaleDateString(undefined,o);
   return`<small>${esc(f({month:'long',year:'numeric'}))}</small><span>${esc(f({weekday:'long'}))} ${d.getDate()}</span>`;
 }
-function head(){$('#t').innerHTML=heading(cur());document.title=label(cur());$('#pg').hidden=!DT.test(app.title(cur()));paint();upd();}
+function head(){$('#t').innerHTML=heading(cur());document.title=label(cur());$('#pg').hidden=!DT.test(app.title(cur()));paint();upd();strip()}
 let tm;
-function sync(){const n=cur();n.t=ed.value;n.m=Date.now();dirty.add(app.cur);head();clearTimeout(tm);tm=setTimeout(app.save,300)}
-ed.oninput=sync;
+function sync(){const n=cur();n.t=mask(ed.value);n.m=Date.now();dirty.add(app.cur);head();clearTimeout(tm);tm=setTimeout(app.save,300)}
+let pt;
+ed.oninput=()=>{if(busy)return;SEC.test(ed.value)?secrets():sync();clearTimeout(pt);pt=setTimeout(()=>plain(),1500)};
+ed.addEventListener('blur',()=>plain());
 addEventListener('visibilitychange',()=>{
-  clearTimeout(tm);app.save();
+  plain();clearTimeout(tm);app.save();
   if(!document.hidden){scan();if(ymd(new Date())!=day&&app.title(cur())==day)today()} // left open overnight: roll over to the new day
 });
 addEventListener('focus',()=>scan());
@@ -427,6 +564,7 @@ pv.onclick=e=>{
   const t=e.target;
   if(t.dataset.l){const ls=ed.value.split('\n');ls[t.dataset.l]=ls[t.dataset.l].replace(/\[( |x)\]/,t.checked?'[x]':'[ ]');ed.value=ls.join('\n');sync()}
   else if(t.dataset.w){e.preventDefault();go(t.dataset.w,t.dataset.h)}
+  else if(t.dataset.f){e.preventDefault();showFact(t.dataset.f)}
   else if(t.tagName!='A')view(0);
 };
 
@@ -458,6 +596,11 @@ function pal(){P.hidden=0;I.value='';I.focus();list()}
 function list(){
   const q=I.value.trim().toLowerCase();
   if(q[0]=='>')rows=Object.keys(app.cmds).filter(k=>k.includes(q.slice(1).trim())).map(k=>({l:k,go:app.cmds[k]}));
+  else if(q[0]=='$'){ // details: every fact, newest first; pick one to see it
+    const a=q.slice(1).trim();
+    rows=Object.entries(facts).filter(([,f])=>(f.l+' '+f.pg+' '+(f.s?'':f.v)).toLowerCase().includes(a)).sort((x,y)=>y[1].m-x[1].m)
+      .map(([id,f])=>({l:f.l+(f.s?' 🔒':''),s:(f.pg||'unfiled')+(f.s?'':' · '+f.v),go:()=>showFact(id)}));
+  }
   else if(q[0]=='@'){ // notebooks: @ lists months, @2026-12 lists that month's pages
     const a=q.slice(1).trim(),p=dated();
     if(/^\d{4}-\d\d$/.test(a))rows=p.filter(x=>x[1][1]==a).reverse().map(([id,m])=>({l:`${m[2]} ${wd(m[0])}`,s:skim(app.notes[id]),id,go:()=>app.open(id)}));
@@ -535,7 +678,11 @@ function merge3(o,a,b){ // o = common ancestor, a = this device, b = incoming (a
   seg(o.length,a.length,b.length);
   return{text:out.join('\n'),bad};
 }
-const bundle=(ids,r=rev())=>'@@jutyper 1\n'+ids.map(k=>`@@note ${app.notes[k].t.length} ${sid(k,r)}\n${app.notes[k].t}\n`).join('');
+const bundle=(ids,r=rev())=>{ // the book, plus its facts as one more block (secrets stay sealed)
+  const j=JSON.stringify(facts);
+  return'@@jutyper 1\n'+ids.map(k=>`@@note ${app.notes[k].t.length} ${sid(k,r)}\n${app.notes[k].t}\n`).join('')+(Object.keys(facts).length?`@@note ${j.length} @facts\n${j}\n`:'');
+};
+function mergeFacts(s){let n=0;for(const[k,f]of Object.entries(J(s,{})))if(f&&typeof f.l=='string'&&typeof f.pg=='string'&&(!facts[k]||facts[k].m<f.m)){facts[k]=f;n++}if(n)saveFacts();return n}
 function parse(s){ // -> [[id,text],...], or null if it isn't a bundle
   if(!s.startsWith('@@jutyper 1\n'))return null;
   const out=[];let i=12;
@@ -609,15 +756,15 @@ async function exportNotes(){ // every note (the other device's state is unknown
 }
 app.cmd('sync book',()=>{ // pick the other device's book to merge in (you review the differences), then your whole book is sent back. Cancel the picker to just send.
   const f=Object.assign(document.createElement('input'),{type:'file',multiple:true,accept:'.txt,.md,text/plain,text/markdown',onchange:async()=>{
-    const ps=[];
+    const ps=[];let nf=0;
     for(const file of f.files){
       const s=await file.text();let items;
       try{items=parse(s)}catch(e){alert(`${file.name}: ${e.message}`);continue}
-      for(const[id,t]of items||[['f:'+file.name,s]])if(t.trim())ps.push(plan(id,t));
+      for(const[id,t]of items||[['f:'+file.name,s]])if(id=='@facts')nf+=mergeFacts(t);else if(t.trim())ps.push(plan(id,t));
     }
     const todo=ps.filter(p=>p.kind!='same');
     for(const p of ps)if(p.kind=='same'&&lookup(p.id))was[p.id]=p.t; // identical: just record the exchange
-    if(!todo.length){saveWas();return alert('Already in sync.')}
+    if(!todo.length){saveWas();head();return alert(nf?`${nf} details merged. Notes already in sync.`:'Already in sync.')}
     const how=await review(todo);
     if(how)todo.forEach((p,i)=>apply(p,how[i]));
     saveWas();app.save();refresh();head();
