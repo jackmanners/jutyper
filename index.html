@@ -6,8 +6,9 @@
 <meta name=theme-color content="#f2f1ed" media="(prefers-color-scheme:light)">
 <meta name=theme-color content="#2a2d34" media="(prefers-color-scheme:dark)">
 <style>
-:root{--bg:#f2f1ed;--fg:#34373e;--dim:#8d9099;--line:#00000012;--acc:#5f72b8;--hi:#5f72b81c;--mono:ui-monospace,"SF Mono","Cascadia Code","JetBrains Mono",Menlo,Consolas,"Roboto Mono","DejaVu Sans Mono",monospace}
-@media(prefers-color-scheme:dark){:root{--bg:#2a2d34;--fg:#c8ccd4;--dim:#7f8590;--line:#ffffff14;--acc:#8fa3d8;--hi:#8fa3d826}}
+:root{--bg:#f2f1ed;--fg:#34373e;--acc:#5f72b8;--mono:ui-monospace,"SF Mono","Cascadia Code","JetBrains Mono",Menlo,Consolas,"Roboto Mono","DejaVu Sans Mono",monospace}
+@media(prefers-color-scheme:dark){:root{--bg:#2a2d34;--fg:#c8ccd4;--acc:#8fa3d8}}
+:root{--dim:color-mix(in srgb,var(--fg) 50%,var(--bg));--line:color-mix(in srgb,var(--fg) 9%,transparent);--hi:color-mix(in srgb,var(--acc) 16%,transparent)}
 [hidden]{display:none!important}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);font:17px/1.75 system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
@@ -41,8 +42,10 @@ body{display:flex;flex-direction:column;max-width:42rem;margin:auto;padding:env(
 #list li:hover{background:var(--line)}#list li.on{background:var(--hi)}
 #menu{position:fixed;z-index:9;min-width:9.5rem;padding:.3rem;background:var(--bg);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 40px #0005;animation:u .12s}
 #menu div{padding:.5rem .9rem;border-radius:8px;cursor:pointer;font-size:.95rem}#menu div:hover{background:var(--hi)}
+#menu div:has(input){display:flex;justify-content:space-between;align-items:center;gap:1.5rem}
+#menu input[type=color]{width:2rem;height:1.4rem;border:0;padding:0;background:none;cursor:pointer}
 </style>
-<div id=bar><span id=t></span><span id=acts><span id=snd hidden title=send>↑</span><span id=more>⋯</span></span></div>
+<div id=bar><span id=t></span><span id=acts><span id=snd hidden title="export changes">↑</span><span id=more>⋯</span></span></div>
 <textarea id=ed spellcheck=false placeholder="Start writing…"></textarea>
 <div id=pv></div>
 <div id=pal hidden><div id=box><input id=q placeholder="Find or create…  ( &gt; for commands )" autocomplete=off><ul id=list></ul></div></div>
@@ -51,6 +54,12 @@ body{display:flex;flex-direction:column;max-width:42rem;margin:auto;padding:env(
 const $=s=>document.querySelector(s),ed=$('#ed'),pv=$('#pv'),bar=$('#bar'),P=$('#pal'),I=$('#q'),L=$('#list'),M=$('#menu');
 const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const pins=JSON.parse(localStorage.pins||'{}');
+const root=document.documentElement;
+function applyTheme(t){ // your colours override the defaults; everything else is derived from these three
+  for(const k of['bg','fg','acc'])t[k]?root.style.setProperty('--'+k,t[k]):root.style.removeProperty('--'+k);
+  document.querySelectorAll('meta[name=theme-color]').forEach(m=>t.bg&&(m.content=t.bg));
+}
+applyTheme(JSON.parse(localStorage.theme||'{}'));
 const app=window.app={
   notes:JSON.parse(localStorage.notes||'{}'),cur:localStorage.cur,cmds:{},prev:0,
   cmd:(k,f)=>app.cmds[k]=f,
@@ -109,7 +118,7 @@ function del(id){
 }
 const rm=id=>confirm(`Delete "${app.title(app.notes[id])}"?${dir?' It moves to the .trash folder.':''}`)&&del(id);
 function togglePin(n){n.p=!n.p;if(n.f){pins[n.f]=n.p;localStorage.pins=JSON.stringify(pins)}app.save()}
-function head(){$('#t').textContent=document.title=app.title(cur());$('#snd').hidden=!(navigator.share&&!dir&&cur().t.trim())}
+function head(){$('#t').textContent=document.title=app.title(cur());$('#snd').hidden=!!dir||!changed().length}
 let tm;
 function sync(){const n=cur();n.t=ed.value;n.m=Date.now();dirty.add(app.cur);head();clearTimeout(tm);tm=setTimeout(app.save,300)}
 ed.oninput=sync;
@@ -141,7 +150,7 @@ function ctx(el,fn){
 }
 ctx(bar,(e,x,y)=>app.menu(x,y,Object.entries(app.cmds)));
 bar.onclick=e=>{if(bar.lp)return bar.lp=0;pal()};
-$('#snd').onclick=e=>{e.stopPropagation();app.cmds.send()};
+$('#snd').onclick=e=>{e.stopPropagation();exportNotes()};
 $('#more').onclick=e=>{e.stopPropagation();const r=e.target.getBoundingClientRect();app.menu(r.left,r.bottom,Object.entries(app.cmds))};
 
 // ---- switcher / command palette
@@ -152,7 +161,7 @@ function list(){
   if(q[0]=='>')rows=Object.keys(app.cmds).filter(k=>k.includes(q.slice(1).trim())).map(k=>({l:k,go:app.cmds[k]}));
   else{
     rows=Object.entries(app.notes).filter(([,n])=>!q||n.t.toLowerCase().includes(q))
-      .sort((a,b)=>(b[1].p||0)-(a[1].p||0)||b[1].m-a[1].m).map(([id,n])=>({l:(n.p?'★ ':'')+(n.s?'✓ ':'')+app.title(n),id,go:()=>app.open(id)}));
+      .sort((a,b)=>(b[1].p||0)-(a[1].p||0)||b[1].m-a[1].m).map(([id,n])=>({l:(n.p?'★ ':'')+(n.t.includes('<<<<<<< this device')?'⚠ ':'')+app.title(n),id,go:()=>app.open(id)}));
     if(q&&!rows.some(r=>r.l.toLowerCase()==q))rows.push({l:'+ '+I.value.trim(),go:()=>app.create(`# ${I.value.trim()}\n\n`)});
   }
   sel=0;draw();
@@ -182,18 +191,88 @@ app.cmd('new',()=>app.create());
 app.cmd('preview',()=>app.view(!app.prev));
 app.cmd('pin',()=>togglePin(cur()));
 app.cmd('delete',()=>rm(app.cur));
-// send: share the note as a .md file (OneDrive, email, Drive...). Falls back to text share, then a download.
-// Sync-free phone capture: save the file into your synced notes folder and it shows up on the computer.
-let lvl=+localStorage.nofile||0; // 0 share as file, 1 text, 2 download. File failures are remembered (Android Chrome rejects .md); the rest resets on reload
-app.cmd('send',()=>{
-  const n=cur();if(!n.t.trim())return;
-  const name=`${slug(app.title(n))} ${new Date().toISOString().slice(0,16).replace('T',' ').replace(':','')}.md`,f=new File([n.t],name,{type:'text/markdown'});
-  const done=()=>{if(!dir){n.s=Date.now();app.save();app.create()}};
-  // a rejected share spends the tap's permission, so step down one level and ask for another tap
-  const fail=e=>{if(e.name=='AbortError')return;if(!lvl)localStorage.nofile=1;if(lvl<2)lvl++;alert(`Sharing failed (${e.name}: ${e.message}). Tap send again to try ${['','as text','as a download'][lvl]}.`)};
-  if(lvl<1&&navigator.canShare?.({files:[f]}))return navigator.share({files:[f]}).then(done,fail);
-  if(lvl<2&&navigator.share)return navigator.share({title:app.title(n),text:n.t}).then(done,fail);
-  Object.assign(document.createElement('a'),{href:URL.createObjectURL(f),download:name}).click();done();
+// ---- moving notes between devices: export writes every note to one .txt file; import merges it in.
+// Format: "@@jutyper 1", then per note "@@note <length> <id>" and its text. Import merges line by line (3-way against the
+// text at the last exchange), so edits made on both sides survive; real clashes are marked <<<<<<< ======= >>>>>>> in the note.
+// ponytail: deletes don't travel; a file renamed/moved on disk imports as a new note; huge notes (>2000 lines) conflict instead of merging.
+const was=JSON.parse(localStorage.was||'{}'),link=JSON.parse(localStorage.link||'{}'); // was: id -> text at last exchange; link: id -> file path (folder mode)
+const saveWas=()=>{localStorage.was=JSON.stringify(was);localStorage.link=JSON.stringify(link)};
+const rev=()=>Object.fromEntries(Object.entries(link).map(([i,p])=>[p,i]));
+const sid=(k,r=rev())=>{const n=app.notes[k];return n.f?r[n.f]||'p:'+n.f:k};
+const lookup=id=>app.notes[id]?id:byPath[link[id]]??(id.startsWith('p:')?byPath[id.slice(2)]:undefined);
+const changed=all=>{const r=rev();return Object.keys(app.notes).filter(k=>app.notes[k].t.trim()&&!app.notes[k].w&&(all||was[sid(k,r)]!==app.notes[k].t))};
+function lcs(a,b){ // map: index in a -> index in b of the longest common subsequence, else -1
+  const n=a.length,m=b.length,map=new Array(n).fill(-1);
+  if(n*m>4e6)return map;
+  const dp=Array.from({length:n+1},()=>new Uint32Array(m+1));
+  for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)dp[i][j]=a[i]===b[j]?dp[i+1][j+1]+1:Math.max(dp[i+1][j],dp[i][j+1]);
+  for(let i=0,j=0;i<n&&j<m;){if(a[i]===b[j])map[i++]=j++;else if(dp[i+1][j]>=dp[i][j+1])i++;else j++}
+  return map;
+}
+function merge3(o,a,b){ // o = common ancestor, a = this device, b = incoming (arrays of lines)
+  const ma=lcs(o,a),mb=lcs(o,b),out=[],eq=(x,y)=>x.length==y.length&&x.every((l,i)=>l===y[i]);
+  let po=0,pa=0,pb=0,bad=0;
+  const seg=(eo,ea,eb)=>{
+    const so=o.slice(po,eo),sa=a.slice(pa,ea),sb=b.slice(pb,eb);
+    if(eq(sa,so)||eq(sa,sb))out.push(...sb);else if(eq(sb,so))out.push(...sa);
+    else{bad=1;out.push('<<<<<<< this device',...sa,'=======',...sb,'>>>>>>> incoming')}
+  };
+  for(let i=0;i<o.length;i++)if(ma[i]>=0&&mb[i]>=0){seg(i,ma[i],mb[i]);out.push(o[i]);po=i+1;pa=ma[i]+1;pb=mb[i]+1}
+  seg(o.length,a.length,b.length);
+  return{text:out.join('\n'),bad};
+}
+const bundle=(ids,r=rev())=>'@@jutyper 1\n'+ids.map(k=>`@@note ${app.notes[k].t.length} ${sid(k,r)}\n${app.notes[k].t}\n`).join('');
+function parse(s){ // -> [[id,text],...], or null if it isn't a bundle
+  if(!s.startsWith('@@jutyper 1\n'))return null;
+  const out=[];let i=12;
+  while(i<s.length){
+    const e=s.indexOf('\n',i),m=/^@@note (\d+) (.+)$/.exec(s.slice(i,e));
+    if(!m)throw Error('damaged jutyper file');
+    out.push([m[2],s.slice(e+1,e+1+ +m[1])]);i=e+2+ +m[1];
+  }
+  return out;
+}
+function absorb(id,t){ // merge one incoming note; returns what happened
+  const k=lookup(id);
+  if(!k){const key=dir?newId():id;app.notes[key]={t,m:Date.now()};if(dir)app.notes[key].sid=id;dirty.add(key);was[id]=t;return'new'}
+  const n=app.notes[k],B=was[id];was[id]=t;
+  if(n.t===t)return'same';
+  const A=n.t.split('\n'),T=t.split('\n'),m=lcs(A,T); // no shared history yet: treat the lines both have as the ancestor
+  const r=merge3(B===undefined?A.filter((_,i)=>m[i]>=0):B.split('\n'),A,T);
+  if(r.text===n.t)return'same';
+  n.t=r.text;n.m=Date.now();dirty.add(k);
+  return r.bad?'conflict':'merged';
+}
+const dl=f=>Object.assign(document.createElement('a'),{href:URL.createObjectURL(f),download:f.name}).click();
+async function exportNotes(){ // every note (the other device's state is unknown; import sorts out what's new). Share sheet if allowed, else a download
+  const ids=changed(1);if(!ids.length)return alert('No notes to export.');
+  const r=rev(),snap=ids.map(k=>[sid(k,r),app.notes[k].t]);
+  const f=new File([bundle(ids,r)],`jutyper ${new Date().toISOString().slice(0,16).replace('T',' ').replace(':','')}.txt`,{type:'text/plain'});
+  try{if(navigator.canShare?.({files:[f]}))await navigator.share({files:[f]});else dl(f)}
+  catch(e){if(e.name=='AbortError')return;dl(f)}
+  snap.forEach(([i,t])=>was[i]=t);saveWas();head();
+}
+app.cmd('export',()=>exportNotes());
+app.cmd('import',()=>{
+  const f=Object.assign(document.createElement('input'),{type:'file',multiple:true,accept:'.txt,.md,text/plain,text/markdown',onchange:async()=>{
+    const r={new:0,merged:0,conflict:0,same:0};
+    for(const file of f.files){
+      const s=await file.text();let items;
+      try{items=parse(s)}catch(e){alert(`${file.name}: ${e.message}`);continue}
+      for(const[id,t]of items||[['f:'+file.name,s]])if(t.trim())r[absorb(id,t)]++;
+    }
+    saveWas();app.save();refresh();head();
+    alert(`Imported: ${r.new} new, ${r.merged} merged, ${r.conflict} with clashes (marked <<<<<<< in the note), ${r.same} unchanged.`);
+  }});f.click();
+});
+app.cmd('colors',()=>{ // accent / background / text; the rest of the palette follows
+  const cs=getComputedStyle(root),th=JSON.parse(localStorage.theme||'{}');
+  M.replaceChildren(...[['acc','accent'],['bg','background'],['fg','text']].map(([k,l])=>{
+    const d=document.createElement('div'),i=Object.assign(document.createElement('input'),{type:'color',value:cs.getPropertyValue('--'+k).trim(),
+      oninput:()=>{th[k]=i.value;localStorage.theme=JSON.stringify(th);applyTheme(th)}});
+    d.append(l,i);return d;
+  }),Object.assign(document.createElement('div'),{textContent:'reset colours',onclick:()=>{localStorage.removeItem('theme');location.reload()}}));
+  M.hidden=0;M.style.left=Math.max(0,innerWidth/2-100)+'px';M.style.top='4rem';
 });
 
 // ---- folder mode (desktop Chrome/Edge): notes are real .md files in a folder you pick.
@@ -212,7 +291,7 @@ async function write(){
     dirty.delete(id);const n=app.notes[id];if(!n||!n.f&&!n.t.trim())continue;
     working++;
     try{
-      if(!n.f){n.f=await free(app.title(n));byPath[n.f]=id}
+      if(!n.f){n.f=await free(app.title(n));byPath[n.f]=id;if(n.sid){link[n.sid]=n.f;saveWas()}}
       const h=hs[id]??=await dir.getFileHandle(n.f,{create:true});
       await put(h,n.t);n.d=(await h.getFile()).lastModified;status();
     }catch(e){dirty.add(id);status(e)}
@@ -250,7 +329,7 @@ function refresh(){ // after outside changes: fix up what's on screen
 }
 if(window.showDirectoryPicker)app.cmd('folder',async()=>{
   let d;try{d=await showDirectoryPicker({id:'jutyper',mode:'readwrite'})}catch{return}
-  const mine=Object.entries(app.notes).filter(([,n])=>n.t.trim()&&!n.w&&!n.s&&!n.f); // local drafts move into the folder
+  const mine=Object.entries(app.notes).filter(([,n])=>n.t.trim()&&!n.w&&!n.f); // local drafts move into the folder
   dir=d;await idb('put',d,'dir');app.notes=Object.fromEntries(mine);byPath={};hs={};localStorage.notes='{}';
   mine.forEach(([i])=>dirty.add(i));
   await flush();await scan();refresh();head();
@@ -270,7 +349,9 @@ Just type. The first line is the title. Everything saves itself.
 
 **On your computer** (Chrome or Edge): run the folder command and pick a folder, such as your Obsidian vault or one inside OneDrive. Every note becomes a plain .md file there, and changes made outside the app show up when you return to it. Deleted notes go to a .trash folder inside it.
 
-**On your phone** notes stay on the phone until you run send. It shares the note as a .md file: choose OneDrive, email, anything. Save it into your synced folder and it appears on your computer. Sent notes clear themselves after 3 days.
+**Moving notes between devices:** notes live in this browser. The up-arrow button (it appears when something hasn't been exported yet), or the export command, saves all your notes as one .txt file: share it to OneDrive, email, anything. On the other device run import and pick it. New notes are added and edits are merged line by line against what the two devices last shared; clashes are marked with <<<<<<< so you can sort them out. Deletes don't travel.
+
+**Looks:** run colors to change the accent, background and text colours.
 
 **Extend it:** make a note whose first line is a JS comment ending in .js, e.g. // hello.js, and write code below. It runs at startup with the app object (it asks before running new or changed code):
 
@@ -288,7 +369,6 @@ Open the page with #safe on the end if a plugin breaks it.
     if(await dir.requestPermission({mode:'readwrite'})!='granted')dir=0;
   }
   if(dir){app.notes={};await scan();app.cur=byPath[localStorage.curf]}
-  else for(const[i,n]of Object.entries(app.notes))if(n.s&&Date.now()-n.s>2592e5)delete app.notes[i]; // sent 3+ days ago
   // plugins: any note titled "*.js". Unseen code needs your OK. Open with #safe to skip them.
   if(location.hash!='#safe')for(const n of Object.values(app.notes).filter(n=>/\.js$/i.test(app.title(n)))){
     const h=await sha(n.t),ok=JSON.parse(localStorage.ok||'[]');
@@ -306,6 +386,9 @@ if(location.hash=='#test'){
   const h=md('# Hi <b>\n- [x] **a**\n- [[w]]');
   console.assert(h.includes('<h1>Hi &lt;b&gt;</h1>')&&h.includes('data-l=1 checked')&&h.includes('<b>a</b>')&&h.includes('data-w="w"')&&h.endsWith('</ul>'),h);
   console.assert(app.title({t:'---\na: 1\n---\n\n# Real'})=='Real'&&slug('a/b: c?.')=='ab c','title/slug');
+  const m3=(o,a,b)=>merge3(o.split('\n'),a.split('\n'),b.split('\n')),c1=m3('a\nb\nc','a\nB\nc','a\nb\nc\nd'),c2=m3('a\nb','a\nX','a\nY'),bs=parse('@@jutyper 1\n@@note 5 p:x y.md\nhe\nlo\n@@note 0 z\n\n');
+  console.assert(c1.text=='a\nB\nc\nd'&&!c1.bad&&c2.bad&&c2.text.includes('<<<<<<<'),'merge3');
+  console.assert(bs.length==2&&bs[0][0]=='p:x y.md'&&bs[0][1]=='he\nlo'&&bs[1][1]=='','parse');
   console.log('md ok');
 }
 </script>
