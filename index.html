@@ -38,16 +38,26 @@ body{display:flex;flex-direction:column;max-width:44rem;margin:auto;padding:env(
 @media(hover:none){#pg{display:none}} /* touch: swipe instead */
 html,body,#ed,#pv,#bk,#mg{touch-action:pan-y} /* we handle sideways swipes and pinches ourselves */
 #bk{position:fixed;inset:0;z-index:7;background:var(--bg);overflow:auto;display:flex;flex-direction:column;padding:1.1rem 0;font-family:var(--mono);animation:z .22s var(--ease)}
-#bk h3{margin:.2rem 1.25rem 1rem;font:.68rem var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}#bk h3[data-up]{cursor:pointer}
+#bk .bh{margin:.2rem 1.25rem 1.4rem}#bk .bh[data-up]{cursor:pointer}
+#bk .bh small{display:block;font:.68rem var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+#bk .bh b{display:block;font:500 3.6rem/1 var(--sans);letter-spacing:-.05em;margin:.15rem 0 .3rem}#bk .bh span{font:.72rem var(--mono);color:var(--dim)}
 #bk .shelf,#bk .pages{display:flex;gap:3px;overflow-x:auto;touch-action:pan-x;scrollbar-width:none;padding:0 50vw;margin:auto 0}
 #bk .shelf{align-items:flex-end;border-bottom:1px solid var(--fg);scroll-snap-type:x proximity}
 .spine{flex:none;width:var(--w);height:var(--h);display:flex;justify-content:space-between;align-items:center;writing-mode:vertical-rl;padding:.7rem 0;background:color-mix(in srgb,var(--fg) var(--g,100%),var(--bg));color:var(--bg);font-size:.72rem;letter-spacing:.06em;cursor:pointer;scroll-snap-align:center;transition:transform .2s var(--ease),background .2s}
-.spine i{font-style:normal;opacity:.6}.spine.yr{margin-left:1.5rem}.spine.loose{background:none;color:var(--dim);outline:1px dashed var(--dim);outline-offset:-1px}
+.spine i{font-style:normal;opacity:.6}.spine span{font-weight:500}
+.dd{writing-mode:horizontal-tb;display:flex;flex-direction:column;gap:.5px;width:calc(var(--w) - 18px)}.dd s{height:1.5px;background:currentColor;opacity:.22}.dd s.on{opacity:1;height:2px}
+.spine.o{background:none;color:var(--fg);box-shadow:inset 0 0 0 1px var(--fg)}
+.spine.p{background-image:radial-gradient(color-mix(in srgb,var(--bg) 45%,transparent) 1px,transparent 1.6px);background-size:6px 6px}
+.yl{flex:none;align-self:flex-end;writing-mode:vertical-rl;transform:rotate(180deg);font:.72rem var(--mono);letter-spacing:.2em;color:var(--dim);margin:0 .5rem 0 1.2rem}.yl:first-child{margin-left:0}
+.spine.loose{background:none;color:var(--dim);outline:1px dashed var(--dim);outline-offset:-1px}
 .spine.cur{background:var(--hl);color:#111110;transform:translateY(-12px)}.spine:hover{transform:translateY(-6px)}
-#bk .pages{gap:.7rem;align-items:center;scroll-snap-type:x proximity}#bk .pages small{color:var(--dim)}
-.pg{flex:none;width:9.5rem;height:13rem;padding:.7rem .8rem;border:1px solid var(--fg);background:var(--bg);overflow:hidden;cursor:pointer;scroll-snap-align:center;transition:transform .2s var(--ease)}
+#bk .pages{gap:.6rem;align-items:flex-start;scroll-snap-type:x proximity}#bk .pages small{color:var(--dim)}
+.pg{flex:none;display:flex;flex-direction:column;width:9.5rem;height:calc(11rem + var(--l,0)*8rem);padding:.5rem .75rem .6rem;border:1px solid var(--fg);border-top:6px solid var(--fg);background:var(--bg);overflow:hidden;cursor:pointer;scroll-snap-align:center;transition:transform .2s var(--ease)}
 .pg:hover{transform:translateY(-4px)}
-.pg b{display:block;font:500 1.6rem/1 var(--sans);letter-spacing:-.04em;margin-bottom:.5rem}.pg p{margin:0;color:var(--dim);font-size:.68rem;line-height:1.5;overflow-wrap:anywhere}.pg.cur{background:var(--hi)}
+.pg b{font:500 3.2rem/1 var(--sans);letter-spacing:-.06em}.pg b.s{font-size:1.3rem;letter-spacing:-.03em;line-height:1.15;overflow-wrap:anywhere}
+.pg em{font:normal .68rem var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin:.1rem 0 .6rem}
+.pg p{flex:1;margin:0;color:var(--dim);font-size:.7rem;line-height:1.5;overflow:hidden;overflow-wrap:anywhere}.pg i{font:normal .66rem var(--mono);color:var(--dim);padding-top:.4rem}
+.pg.cur{background:var(--hi);border-top-color:var(--hl)}
 #ts{position:fixed;top:0;left:50%;z-index:9;font:.72rem var(--mono);letter-spacing:.14em;background:var(--fg);color:var(--bg);padding:.35rem .9rem;animation:s .2s var(--ease);transform:translateX(-50%)}
 #pv .props{display:flex;flex-wrap:wrap;gap:.2rem 1.2rem;margin:.4rem 0 1.2rem;color:var(--dim);font:.72rem var(--mono)}#pv .props b{color:var(--fg);font-weight:500}
 #pv{display:none}
@@ -216,14 +226,27 @@ function book(lv,ym){
   bk={lv,ym:ym||bk?.ym};BK.hidden=0;
   const p=dated(),by={},loose=Object.entries(app.notes).filter(([id,n])=>n.t.trim()&&!DT.test(app.title(n)));
   for(const x of p)(by[x[1][1]]??=[]).push(x);
-  if(lv==2){ // the shelf: one spine per month, thicker with more pages, newest at the right
+  const words=n=>(n.t.match(/\S+/g)||[]).length,pl=(n,w)=>`${n} ${w}${n==1?'':'s'}`;
+  const hd=(a,b,c,up)=>`<div class=bh${up?' data-up':''}><small>${a}</small><b>${b}</b><span>${c}</span></div>`;
+  if(lv==2){ // the shelf: a spine per month. Width = pages written; the ticks show which days you wrote on
     const ks=Object.keys(by).sort(),cm=DT.exec(app.title(cur()))?.[1]||day.slice(0,7);
-    BK.innerHTML=`<h3>bookshelf</h3><div class=shelf><div class="spine loose" data-m=loose style="--w:34px;--h:8.5rem"><span>loose</span><i>${loose.length}</i></div>`+
-      ks.map((k,i)=>`<div class="spine${k==cm?' cur':''}${i&&k.slice(0,4)!=ks[i-1].slice(0,4)?' yr':''}" data-m=${k} style="--w:${Math.min(64,22+by[k].length*3)}px;--h:${9.5+(+k.slice(5))%4*.6}rem;--g:${[100,82,66,52][(+k.slice(5))%4]}%"><span>${k}</span><i>${by[k].length}</i></div>`).join('')+'</div>';
-  }else{ // an open book: its pages side by side, flick through them
+    BK.innerHTML=hd('bookshelf',pl(ks.length,'book'),pl(p.length,'page')+(loose.length?` · ${loose.length} loose`:''))+
+      `<div class=shelf><div class="spine loose" data-m=loose style="--w:34px;--h:9rem"><span>loose</span><i>${loose.length}</i></div>`+
+      ks.map((k,i)=>{
+        const[y,m]=k.split('-').map(Number),days=new Set(by[k].map(x=>+x[1][2])),n=new Date(y,m,0).getDate();
+        return(!i||k.slice(0,4)!=ks[i-1].slice(0,4)?`<div class=yl>${k.slice(0,4)}</div>`:'')+
+          `<div class="spine${k==cm?' cur':''}${['',' o',' p'][m%3]}" data-m=${k} style="--w:${Math.min(72,34+by[k].length*3)}px;--h:${11+m%4*.7}rem;--g:${[100,82,66,52][m%4]}%"><span>${k}</span><div class=dd>${Array.from({length:n},(_,d)=>`<s${days.has(d+1)?' class=on':''}></s>`).join('')}</div><i>${by[k].length}</i></div>`;
+      }).join('')+'</div>';
+  }else{ // an open book: page cards hang from a rule; taller = more written, gaps = days you skipped
     const items=ym=='loose'?loose.sort((a,b)=>a[1].m-b[1].m).slice(-200):(by[ym]||[]).map(([id])=>[id,app.notes[id]]);
-    BK.innerHTML=`<h3 data-up>‹ ${ym=='loose'?'loose pages':`${ym} · ${items.length} page${items.length==1?'':'s'}`}</h3><div class=pages>`+
-      (items.map(([id,n])=>{const t=app.title(n),m=DT.exec(t);return`<div class="pg${id==app.cur?' cur':''}" data-i="${id}"><b>${m?`${m[2]} ${wd(t)}`:esc(t)}</b><p>${esc(peek(n))}</p></div>`}).join('')||'<small>nothing written yet</small>')+'</div>';
+    const ww=items.reduce((a,[,n])=>a+words(n),0),[y,m]=ym.split('-'),sum=`${pl(items.length,'page')} · ${ww.toLocaleString()} words`;
+    let prev=0;
+    BK.innerHTML=(ym=='loose'?hd('notebook','Loose',sum,1):hd(y,new Date(+y,m-1,1).toLocaleDateString(undefined,{month:'long'}),sum,1))+`<div class=pages>`+
+      (items.map(([id,n])=>{
+        const t=app.title(n),mm=DT.exec(t),d=mm?+mm[2]:0,gap=mm&&prev?Math.min(d-prev-1,6)*.4:0;if(mm)prev=d;
+        return`<div class="pg${id==app.cur?' cur':''}" data-i="${id}" style="--l:${Math.min(1,n.t.length/1200).toFixed(2)};margin-left:${gap}rem">`+
+          (mm?`<b>${mm[2]}</b><em>${wd(t)}</em>`:`<b class=s>${esc(t)}</b>`)+`<p>${esc(peek(n))}</p><i>${words(n)} w</i></div>`;
+      }).join('')||'<small>nothing written yet</small>')+'</div>';
   }
   (BK.querySelector('.cur')||BK.querySelector('.spine:last-child,.pg:last-child'))?.scrollIntoView({inline:'center',block:'nearest'});
 }
