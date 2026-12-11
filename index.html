@@ -125,8 +125,8 @@ html,body,#ed,#pv,#bk,#mg{touch-action:pan-y} /* we handle sideways swipes and p
 #toc .e.l1{margin-left:.9rem;border-left:1px solid var(--dim);background:none}#toc .e.l2{margin-left:1.8rem;border-left:1px solid var(--dim);background:none;color:var(--dim)}#toc .e.l3{margin-left:2.7rem;border-left:1px solid var(--line);background:none;color:var(--dim)}
 #toc .e:hover{background:var(--hi)}#toc .e.on{background:var(--hl);color:#111110;border-color:var(--fg)}
 #toc.open{display:block;position:fixed;z-index:6;top:0;right:0;bottom:0;width:min(18rem,85vw);padding:1.2rem 1rem;background:var(--bg);border-left:1px solid var(--fg);overflow:auto;animation:f .15s}
-@media(min-width:1180px){#tb{display:none}#toc{display:block;position:fixed;top:6rem;left:calc(50% + 28rem);width:13rem;max-height:calc(100vh - 8rem);overflow:auto}}
-@media(min-width:1360px){#bl{position:fixed;top:6rem;right:calc(50% + 28rem);width:13rem;max-height:calc(100vh - 8rem);padding:0;border:0}#bl .bh{cursor:default;margin-bottom:.4rem}#bl .m{white-space:normal;overflow:visible;margin-bottom:.45rem}#bl b{display:block;margin:0}}
+@media(min-width:1280px){#tb{display:none}#toc{display:block;position:fixed;top:6rem;left:calc(50% + 27.5rem);width:12rem;max-height:calc(100vh - 8rem);overflow:auto}}
+@media(min-width:1280px){#bl{position:fixed;top:6rem;right:calc(50% + 27.5rem);width:12rem;max-height:calc(100vh - 8rem);padding:0;border:0}#bl .bh{cursor:default;margin-bottom:.4rem}#bl .m{white-space:normal;overflow:visible;margin-bottom:.45rem}#bl b{display:block;margin:0}}
 #pv .emb{margin:1rem 0;padding:.1rem 0 .1rem 1rem;border-left:3px solid var(--fg);background:var(--line)}#pv .emb a.src{display:inline-block;font:.7rem var(--mono);background:none;color:var(--dim);padding:0;margin:.3rem 0}
 #pw{position:fixed;inset:0;z-index:10;display:grid;place-items:center;background:#11111188;animation:f .15s}
 #pw form{width:min(22rem,90vw);background:var(--bg);border:1px solid var(--fg);padding:1.1rem 1.2rem;font:.8rem/1.5 var(--mono);display:flex;flex-direction:column;gap:.6rem}
@@ -754,7 +754,7 @@ function backs(id){ // [{id,ln}] newest page first
   return r.sort((a,b)=>app.title(app.notes[b.id]).localeCompare(app.title(app.notes[a.id]))||a.ln-b.ln);
 }
 const plainText=l=>l.replace(/\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]/g,(_,a,b)=>b||a).replace(/\[([^\]]*)\]\(fact:[^)]*\)/g,'$1').replace(/^[#>\-*\s]+/,'').slice(0,90);
-const side=matchMedia('(min-width:1360px)');side.onchange=()=>cur()&&mentions();
+const side=matchMedia('(min-width:1280px)');side.onchange=()=>cur()&&mentions();
 function mentions(){
   const el=$('#bl'),id=app.cur,r=backs(id).sort((x,y)=>(x.tm?0:1)-(y.tm?0:1)||((x.tm||'')<(y.tm||'')?-1:(x.tm||'')>(y.tm||'')?1:0)),t=app.title(cur()),day=DT.test(t),open=side.matches||(bopen[id]??(day&&t>=ymd(new Date())));
   const lines={},h=r.length?`<div class=bh>↩ ${r.length} mention${r.length>1?'s':''}${open?'':' ▸'}</div>`+(open?r.slice(0,40).map(x=>
