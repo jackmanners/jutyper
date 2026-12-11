@@ -111,11 +111,12 @@ html,body,#ed,#pv,#bk,#mg{touch-action:pan-y} /* we handle sideways swipes and p
 #bk .sel{outline:2px solid var(--hl);outline-offset:-2px}
 #hl .chip{background:var(--line)}#hl .chip.in{animation:fl 1.1s var(--ease)}#hl .sec{color:transparent;background:var(--dim)}
 @keyframes fl{from{background:var(--hl);opacity:.25}}
+#pv .pl{display:block;width:100%;border:0;margin:.7rem 0}#pv .pl.yt{aspect-ratio:16/9}
 #pv a.ch{background:var(--line);font:.85em var(--mono);padding:.1em .45em}
 #kb{position:fixed;left:0;right:0;bottom:0;z-index:5;max-width:var(--w);margin:auto;display:flex;background:var(--bg);border-top:1px solid var(--fg)}
-#kb span{flex:1;text-align:center;padding:.75rem 0;font:.95rem var(--mono);touch-action:manipulation;user-select:none}#kb span+span{border-left:1px solid var(--line)}#kb span:active{background:var(--hl);color:#111110}
+#kb span{flex:1;text-align:center;padding:.75rem 0;font:.95rem var(--mono);touch-action:manipulation;user-select:none}#kb span+span{border-left:1px solid var(--line)}#kb span:active,#kb span.on{background:var(--hl);color:#111110}
 #bl{padding:.45rem 1.25rem;border-bottom:1px solid var(--line);font:.72rem/1.5 var(--mono);color:var(--dim);max-height:32vh;overflow:auto}
-#bl .bh{cursor:pointer}#bl .m{cursor:pointer;padding:.12rem 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#bl .m:hover{color:var(--fg)}#bl b{color:var(--fg);font-weight:500;margin-right:.7rem}
+#bl .ev{padding:.12rem 0}#bl .ev small{color:var(--dim)}#bl .ev+.bh{margin-top:.7rem}#bl .bh{cursor:pointer}#bl .m{cursor:pointer;padding:.12rem 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#bl .m:hover{color:var(--fg)}#bl b{color:var(--fg);font-weight:500;margin-right:.7rem}
 #ac{position:fixed;left:0;right:0;z-index:6;max-width:var(--w);margin:auto;background:var(--bg);border:1px solid var(--fg);border-width:1px 0;font:.85rem var(--mono);box-shadow:0 6px 18px #0002}
 #ac div{padding:.5rem 1.25rem;border-bottom:1px solid var(--line);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#ac div:last-child{border:0}#ac div.on{background:var(--hl);color:#111110}#ac small{color:var(--dim);margin-left:.8rem;font-size:.75rem}#ac div.on small{color:#111110aa}
 #toc{display:none;font:.72rem/1.35 var(--mono)}
@@ -143,7 +144,7 @@ html,body,#ed,#pv,#bk,#mg{touch-action:pan-y} /* we handle sideways swipes and p
 <div id=wrap><div id=hl></div><textarea id=ed spellcheck=false placeholder="Start writing…"></textarea></div>
 <div id=pv></div>
 <div id=pal hidden><div id=box><input id=q placeholder="Find or create…   @ notebooks   &gt; commands   $ info" autocomplete=off><ul id=list></ul></div></div>
-<div id=kb hidden><span data-k="[[">[[ ]]</span><span data-k="::">::</span><span data-k="||">||</span><span data-k=">>">&gt;&gt;</span><span data-k="@">@</span><span data-k="#">#</span><span data-k="-">-</span></div>
+<div id=kb hidden><span data-k="[[">[[ ]]</span><span data-k="::">::</span><span data-k="||">||</span><span data-k=">>">&gt;&gt;</span><span data-k="@">@</span><span data-k="#">#</span><span data-k="-">-</span><span data-k=mic>🎤</span></div>
 <div id=ac hidden></div><div id=ut hidden></div>
 <div id=menu hidden></div>
 <div id=mg hidden></div>
@@ -180,6 +181,16 @@ function title(n){ // first non-empty line, after any --- frontmatter ---
 const base=n=>n.f?.split('/').pop().replace(/\.md$/i,''); // Obsidian-style [[filename]] links
 const slug=t=>t.replace(/[\\/:*?"<>|#^\[\]]/g,'').replace(/[. ]+$/,'').slice(0,60).trim()||'untitled';
 
+function player(u){ // a link alone on its line becomes a player in the preview: Spotify, YouTube, Apple Music
+  let m;
+  if(m=/^https:\/\/open\.spotify\.com\/(?:intl-[a-z]+\/)?(track|album|playlist|episode|show|artist)\/(\w+)/.exec(u))
+    return`<iframe class=pl src="https://open.spotify.com/embed/${m[1]}/${m[2]}" height=${/^(track|episode)$/.test(m[1])?152:352} allow="encrypted-media;fullscreen" loading=lazy></iframe>`;
+  if(m=/^https:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{11})/.exec(u))
+    return`<iframe class="pl yt" src="https://www.youtube-nocookie.com/embed/${m[1]}" allow="encrypted-media;fullscreen;picture-in-picture" allowfullscreen loading=lazy></iframe>`;
+  if(m=/^https:\/\/music\.apple\.com\/([\w\/\-.%?=&]+)/.exec(u))
+    return`<iframe class=pl src="https://embed.music.apple.com/${m[1].replace(/&/g,'&amp;')}" height=175 allow="encrypted-media;fullscreen" loading=lazy></iframe>`;
+  return'';
+}
 // ---- markdown (ponytail: line-based, no nesting/numbered lists/tables; swap app.md to upgrade)
 function md(t,d){ // d: already inside an embedded section (embeds don't nest)
   const out=[];let code=0,list=0;
@@ -192,6 +203,8 @@ function md(t,d){ // d: already inside an embedded section (embeds don't nest)
     if(code){out.push(esc(l));return}
     const em=!d&&/^!\[\[([^\]|#]+?)(?:#([^\]|]*))?\]\]\s*$/.exec(l);
     if(em){if(list){out.push('</ul>');list=0}out.push(emb(em[1],em[2]));return}
+    const pu=!d&&/^<?(https?:\/\/[^\s<>]+)>?\s*$/.exec(l),pl=pu&&player(pu[1]);
+    if(pl){if(list){out.push('</ul>');list=0}out.push(pl);return}
     const li=/^\s*[-*]\s+(.*)/.exec(l);
     if(!li!=!list){out.push(li?'<ul>':'</ul>');list=!!li}
     let m;
@@ -754,12 +767,76 @@ function backs(id){ // [{id,ln}] newest page first
   return r.sort((a,b)=>app.title(app.notes[b.id]).localeCompare(app.title(app.notes[a.id]))||a.ln-b.ln);
 }
 const plainText=l=>l.replace(/\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]/g,(_,a,b)=>b||a).replace(/\[([^\]]*)\]\(fact:[^)]*\)/g,'$1').replace(/^[#>\-*\s]+/,'').slice(0,90);
+// ---- calendars: read-only .ics feeds, from a file you pick or a link the calendar's server lets a page read. A day shows its events above its mentions.
+// ponytail: times in a named time zone are read as your local time; recurrence covers daily/weekly/monthly/yearly with interval, BYDAY, UNTIL, COUNT and EXDATE.
+let cals=J(store.cals,[]),evc; // [{n:name,u:link?,t:ics text,at}]
+const saveCals=()=>{store.cals=JSON.stringify(cals);evc=null};
+const unesc=v=>v.replace(/\\[nN]/g,' ').replace(/\\([,;\\])/g,'$1');
+function icsDate(v){
+  const m=/^(\d{4})(\d\d)(\d\d)(?:T(\d\d)(\d\d)(\d\d)?(Z)?)?$/.exec(v);if(!m)return null;
+  if(m[4]==null)return{d:new Date(+m[1],m[2]-1,+m[3]),all:1};
+  return{d:m[7]?new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5])):new Date(+m[1],m[2]-1,+m[3],+m[4],+m[5])};
+}
+function icsParse(txt,cal){
+  const out=[];let e=null;
+  for(const l of txt.replace(/\r?\n[ \t]/g,'').split(/\r?\n/)){
+    if(l=='BEGIN:VEVENT'){e={cal,ex:[]};continue}
+    if(l=='END:VEVENT'){if(e?.s&&!e.x)out.push(e);e=null;continue}
+    const i=l.indexOf(':');if(!e||i<0)continue;
+    const k=l.slice(0,i).split(';')[0],v=l.slice(i+1);let x;
+    if(k=='DTSTART'){if(x=icsDate(v)){e.s=x.d;e.all=x.all}}
+    else if(k=='DTEND'){if(x=icsDate(v))e.e=x.d}
+    else if(k=='SUMMARY')e.title=unesc(v);
+    else if(k=='UID')e.uid=v;
+    else if(k=='RRULE')e.r=Object.fromEntries(v.split(';').map(p=>p.split('=')));
+    else if(k=='EXDATE')for(const p of v.split(','))e.ex.push(p.slice(0,8));
+    else if(k=='RECURRENCE-ID')e.rid=v.slice(0,8);
+    else if(k=='STATUS'&&v=='CANCELLED')e.x=1;
+  }
+  return out;
+}
+const dnum=d=>Math.floor(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/864e5),WK=['SU','MO','TU','WE','TH','FR','SA'];
+function hits(e,D){ // does event e fall on the day D?
+  const S=dnum(e.s),T=dnum(D);
+  if(!e.r){let E=e.e?dnum(e.e):S;if(e.e&&E>S&&(e.all||!e.e.getHours()&&!e.e.getMinutes()))E--;return T>=S&&T<=E}
+  if(T<S||e.ex.includes(ymd(D).replace(/-/g,'')))return false;
+  const r=e.r,k=+r.INTERVAL||1,sd=e.s,sw=sd.getDay();
+  if(r.UNTIL&&ymd(D).replace(/-/g,'')>r.UNTIL.slice(0,8))return false;
+  const m=t=>{
+    const u=new Date(t*864e5),y=u.getUTCFullYear(),mo=u.getUTCMonth(),dd=u.getUTCDate(),w=u.getUTCDay(),by=r.BYDAY?r.BYDAY.split(','):null;
+    if(r.FREQ=='DAILY')return(t-S)%k==0;
+    if(r.FREQ=='WEEKLY')return Math.floor((t-(S-sw))/7)%k==0&&(by?by.some(x=>WK.indexOf(x.slice(-2))==w):w==sw);
+    if(r.FREQ=='MONTHLY'){
+      if(((y-sd.getFullYear())*12+mo-sd.getMonth())%k)return false;
+      if(r.BYMONTHDAY)return r.BYMONTHDAY.split(',').some(x=>+x==dd);
+      if(by)return by.some(x=>{const n=parseInt(x),dim=new Date(Date.UTC(y,mo+1,0)).getUTCDate();return WK.indexOf(x.slice(-2))==w&&(!n||(n>0?Math.ceil(dd/7)==n:Math.ceil((dim-dd+1)/7)==-n))});
+      return dd==sd.getDate();
+    }
+    if(r.FREQ=='YEARLY')return(y-sd.getFullYear())%k==0&&mo==sd.getMonth()&&dd==sd.getDate();
+    return false;
+  };
+  if(!m(T))return false;
+  if(r.COUNT){let c=0;for(let t=S;t<=T&&c<=+r.COUNT;t++)if(m(t))c++;return c<=+r.COUNT}
+  return true;
+}
+function eventsOn(ds){
+  if(!cals.length)return[];
+  evc??=(a=>{for(const o of a)if(o.rid)a.find(x=>x.uid==o.uid&&x.r)?.ex.push(o.rid);return a})(cals.flatMap(c=>icsParse(c.t,c.n)));
+  const[y,mo,d]=ds.split('-').map(Number),D=new Date(y,mo-1,d);
+  return evc.filter(e=>hits(e,D)).map(e=>({t:e.all?'':e.s.toTimeString().slice(0,5),n:e.title||'(no title)',c:e.cal})).sort((a,b)=>a.t<b.t?-1:a.t>b.t?1:0);
+}
+async function calFetch(force){ // refresh calendars that came from a link (hourly); a server that refuses keeps its last copy
+  let ch=0;
+  for(const c of cals)if(c.u&&(force||Date.now()-(c.at||0)>36e5))try{const r=await fetch(c.u.replace(/^webcal:/i,'https:'));if(r.ok){c.t=await r.text();c.at=Date.now();ch=1}}catch{}
+  if(ch){saveCals();if(cur())mentions()}
+}
 const side=matchMedia('(min-width:1280px)');side.onchange=()=>cur()&&mentions();
 function mentions(){
   const el=$('#bl'),id=app.cur,r=backs(id).sort((x,y)=>(x.tm?0:1)-(y.tm?0:1)||((x.tm||'')<(y.tm||'')?-1:(x.tm||'')>(y.tm||'')?1:0)),t=app.title(cur()),day=DT.test(t),open=side.matches||(bopen[id]??(day&&t>=ymd(new Date())));
-  const lines={},h=r.length?`<div class=bh>↩ ${r.length} mention${r.length>1?'s':''}${open?'':' ▸'}</div>`+(open?r.slice(0,40).map(x=>
-    `<div class=m data-id="${x.id}" data-i=${x.ln}><b>${esc(x.tm||app.title(app.notes[x.id]))}</b>${x.tm?esc(app.title(app.notes[x.id]))+' · ':''}${esc(plainText((lines[x.id]??=noMarks(app.notes[x.id].t).split('\n'))[x.ln]))}</div>`).join(''):''):'';
-  if(el.dataset.h!==h)el.dataset.h=el.innerHTML=h;el.hidden=!r.length;
+  const ev=day?eventsOn(t):[],lines={},evh=ev.map(x=>`<div class=ev><b>${x.t||'all day'}</b>${esc(x.n)}${cals.length>1?` <small>${esc(x.c)}</small>`:''}</div>`).join(''),
+    h=evh+(r.length?`<div class=bh>↩ ${r.length} mention${r.length>1?'s':''}${open?'':' ▸'}</div>`+(open?r.slice(0,40).map(x=>
+    `<div class=m data-id="${x.id}" data-i=${x.ln}><b>${esc(x.tm||app.title(app.notes[x.id]))}</b>${x.tm?esc(app.title(app.notes[x.id]))+' · ':''}${esc(plainText((lines[x.id]??=noMarks(app.notes[x.id].t).split('\n'))[x.ln]))}</div>`).join(''):''):'');
+  if(el.dataset.h!==h)el.dataset.h=el.innerHTML=h;el.hidden=!h;
 }
 $('#bl').onclick=e=>{
   const m=e.target.closest('.m');
@@ -871,8 +948,26 @@ vv?.addEventListener('resize',kbPos);vv?.addEventListener('scroll',kbPos);
 ed.addEventListener('focus',()=>{if(matchMedia('(hover:none)').matches){KB.hidden=0;kbPos()}});
 ed.addEventListener('blur',()=>KB.hidden=1);
 KB.onmousedown=e=>e.preventDefault(); // tapping a key must not take the keyboard away
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec;
+function dictate(){ // the browser's own speech recognition, typed in at the caret; tap again to stop
+  if(!SR)return toast('NO DICTATION HERE');
+  const key=$('#kb [data-k=mic]');
+  if(rec){const r=rec;rec=null;r.stop();key.classList.remove('on');return}
+  rec=new SR();rec.continuous=true;rec.interimResults=false;rec.lang=navigator.language;
+  rec.onresult=e=>{
+    for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal){
+      let t=e.results[i][0].transcript.trim();const a=ed.selectionStart,p=ed.value[a-1];
+      if(p&&!/\s/.test(p))t=' '+t;
+      ed.setRangeText(t,a,ed.selectionEnd,'end');ed.dispatchEvent(new Event('input'));
+    }
+  };
+  rec.onend=()=>{if(rec)try{rec.start()}catch{rec=null;key.classList.remove('on')}}; // it stops itself after a pause; carry on until you tap again
+  rec.onerror=e=>{if(/not-allowed|service/.test(e.error)){rec=null;key.classList.remove('on');toast('MIC BLOCKED')}};
+  ed.focus();rec.start();key.classList.add('on');
+}
 KB.onclick=e=>{
   const k=e.target.dataset.k;if(!k)return;
+  if(k=='mic')return dictate();
   const t=ed.value,a=ed.selectionStart,b=ed.selectionEnd,s=t.lastIndexOf('\n',a-1)+1,sel=t.slice(a,b);let q;
   if(k=='[['){ed.setRangeText(`[[${sel}]]`,a,b,'end');q=sel?null:a+2}
   else if(k=='||'){ed.setRangeText(sel?`||${sel}||`:'||',a,b,'end')} // opens; tap again to close
@@ -890,7 +985,7 @@ KB.onclick=e=>{
 ed.addEventListener('blur',()=>plain());
 addEventListener('visibilitychange',()=>{
   plain();clearTimeout(tm);app.save();
-  if(!document.hidden){scan();if(ymd(new Date())!=day&&app.title(cur())==day)today()} // left open overnight: roll over to the new day
+  if(!document.hidden){scan();calFetch();if(ymd(new Date())!=day&&app.title(cur())==day)today()} // left open overnight: roll over to the new day
 });
 addEventListener('focus',()=>scan());
 function view(on){
@@ -990,6 +1085,7 @@ addEventListener('keydown',e=>{
   else if(e.altKey&&!m&&!e.shiftKey&&e.code=='KeyN'){e.preventDefault();app.cmds.new()}
   else if(e.altKey&&!m&&!e.shiftKey&&e.code=='KeyM'){e.preventDefault();rm(app.cur)}
   else if(e.altKey&&!m&&!e.shiftKey&&e.code=='KeyI'){e.preventDefault();ipToggle()}
+  else if(e.altKey&&!m&&!e.shiftKey&&e.code=='KeyV'){e.preventDefault();dictate()}
   else if(!BK.hidden&&P.hidden&&(e.altKey&&/^Arrow(Left|Right|Down)$/.test(e.key)||e.key=='Enter')){e.preventDefault();bkKey(e.key=='ArrowLeft'?-1:e.key=='ArrowRight'?1:0)} // inside the book: along, or open
   else if(e.altKey&&(e.key=='ArrowLeft'||e.key=='ArrowRight')){e.preventDefault();turn(e.key=='ArrowLeft'?-1:1,e.shiftKey)}
   else if(e.altKey&&e.key=='ArrowDown'){e.preventDefault();today()} // home
@@ -1134,14 +1230,29 @@ app.cmd('settings',()=>{ // colours, page width, notes folder, sync: one place
   d.innerHTML='<form><p><b>settings</b></p>'+[['acc','accent'],['bg','background'],['fg','text']].map(([k,l])=>`<div class=row>${l}<input type=color data-k=${k} value="${cs.getPropertyValue('--'+k).trim()}"></div>`).join('')+
     `<div class=row>colours<button type=button data-a=reset>reset</button></div><div class=row>page width<button type=button data-a=w>${store.narrow?'narrow':'wide'}</button></div>`+
     (app.cmds.folder?'<div class=row>notes folder<button type=button data-a=folder>choose…</button></div>':'')+
-    '<div class=row>book<button type=button data-a=sync>sync…</button></div><div><button type=button data-a=close>close</button></div></form>';
+    '<div class=row>book<button type=button data-a=sync>sync…</button></div>'+
+    '<div class=row>calendars<span><button type=button data-a=cfile>file…</button> <button type=button data-a=clink>link…</button></span></div>'+
+    cals.map((c,i)=>`<div class=row><small>${esc(c.n)}${c.u?' · link':''}</small><button type=button data-a=crm data-i=${i}>remove</button></div>`).join('')+
+    '<div><button type=button data-a=close>close</button></div></form>';
   d.oninput=e=>{const k=e.target.dataset.k;if(k){th[k]=e.target.value;store.theme=JSON.stringify(th);applyTheme(th)}};
   d.onclick=e=>{const a=e.target.dataset.a;
     if(e.target==d||a=='close')d.remove();
     else if(a=='w'){store.narrow?delete store.narrow:store.narrow='1';wide();e.target.textContent=store.narrow?'narrow':'wide'}
     else if(a=='reset'){delete store.theme;location.reload()}
     else if(a=='folder'){d.remove();app.cmds.folder()}
-    else if(a=='sync'){d.remove();app.cmds['sync book']()}};
+    else if(a=='sync'){d.remove();app.cmds['sync book']()}
+    else if(a=='crm'){cals.splice(+e.target.dataset.i,1);saveCals();d.remove();app.cmds.settings();if(cur())mentions()}
+    else if(a=='cfile'){
+      const f=Object.assign(document.createElement('input'),{type:'file',accept:'.ics,text/calendar',multiple:true,onchange:async()=>{
+        for(const x of f.files){const n=x.name.replace(/\.ics$/i,''),c={n,t:await x.text()},i=cals.findIndex(y=>y.n==n&&!y.u);i<0?cals.push(c):cals[i]=c}
+        saveCals();d.remove();app.cmds.settings();if(cur())mentions()}});f.click();
+    }
+    else if(a=='clink'){
+      const u=prompt('Calendar link (an .ics or webcal:// address)');if(!u)return;
+      const n=prompt('Name for it?','calendar')||'calendar';
+      fetch(u.trim().replace(/^webcal:/i,'https:')).then(r=>r.ok?r.text():Promise.reject()).then(t=>{cals.push({n,u:u.trim(),t,at:Date.now()});saveCals();d.remove();app.cmds.settings();if(cur())mentions()},
+        ()=>alert("That calendar's server doesn't let a web page read it (most don't). Download its .ics file and add the file instead."));
+    }};
   d.onkeydown=e=>e.key=='Escape'&&d.remove();
   document.body.append(d);d.querySelector('button').focus();
 });
@@ -1232,6 +1343,8 @@ Just type. The first line is the title. Everything saves itself.
 
 **Looks:** open settings from the ⋯ menu to change the colours and the page width.
 
+**Calendars, players, voice:** in settings, add a calendar as a .ics file (or a link, if its server allows it) and each day lists that day's events above its mentions; it never writes back, and you re-add the file to refresh it. A Spotify, YouTube or Apple Music link on a line by itself becomes a player in the preview. On a phone the mic key on the key bar types what you say; Alt+V does the same on a computer.
+
 **Extend it:** make a note whose first line is a JS comment ending in .js, e.g. // hello.js, and write code below. It runs at startup with the app object (it asks before running new or changed code):
 
 app.cmd('hello', () => alert('hi'))
@@ -1254,7 +1367,7 @@ Open the page with #safe on the end if a plugin breaks it.
     if(!ok.includes(h)){if(!confirm(`Run plugin "${app.title(n)}"? It can read and change all your notes.\n\n${n.t.slice(0,300)}`))continue;store.ok=JSON.stringify([...ok,h])}
     try{new Function('app',n.t)(app)}catch(e){alert(app.title(n)+': '+e.message)}
   }
-  if(!dir&&!Object.keys(app.notes).length){create(WELCOME);cur().w=1}else{today();ed.focus({preventScroll:true})} // first ever run shows the welcome note; after that you land on today
+  if(!dir&&!Object.keys(app.notes).length){create(WELCOME);cur().w=1}else{today();ed.focus({preventScroll:true});calFetch()} // first ever run shows the welcome note; after that you land on today
 })();
 navigator.storage?.persist?.();
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js');
