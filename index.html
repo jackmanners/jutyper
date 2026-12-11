@@ -449,7 +449,7 @@ function putFact(pg,l,f){ // new fact, or update the one with the same page and 
 const lineOf=(t,i)=>t.slice(0,i).split('\n').length-1;
 let undone='';
 const snap=()=>({t:Object.fromEntries(Object.entries(app.notes).map(([k,n])=>[k,n.t])),f:JSON.stringify(facts),id:app.cur,c:ed.selectionStart});
-function toast(msg,sn){ // a quiet "I did that for you" with one tap to take it back (a page it created stays, empty)
+function offer(msg,sn){ // a quiet "I did that for you" with one tap to take it back (a page it created stays, empty)
   const el=$('#ut');el.innerHTML=`${esc(msg)}<u>undo</u>`;el.hidden=0;clearTimeout(el.k);el.k=setTimeout(()=>el.hidden=1,7000);
   el.onclick=()=>{
     el.hidden=1;
@@ -475,7 +475,7 @@ function plain(){ // every  label:: value  outside code and frontmatter (the lin
     return o+l;
   });
   if(!ch)return;
-  ed.value=out.join('\n');const p=out.slice(0,cl).join('\n').length+(cl?1:0)+Math.min(col,out[cl].length);ed.setSelectionRange(p,p);sync();toast('saved as details',sn);
+  ed.value=out.join('\n');const p=out.slice(0,cl).join('\n').length+(cl?1:0)+Math.min(col,out[cl].length);ed.setSelectionRange(p,p);sync();offer('saved as details',sn);
 }
 function strip(){ // the page's own facts, above the text
   const n=cur(),ks=[app.title(n).toLowerCase(),base(n)?.toLowerCase()],fc=$('#fc');
@@ -620,7 +620,7 @@ function moves(){ // a paragraph ending in  >> [[Page#Section]]  moves there and
   }
   if(!ch)return;
   ed.value=L.join('\n');const p=L.slice(0,nc).join('\n').length+(nc?1:0)+(nl?0:Math.min(col,L[nc].length));ed.setSelectionRange(p,p);
-  fresh.add('mv');setTimeout(()=>{fresh.delete('mv');paint()},1200);sync();toast('filed to '+to,sn);
+  fresh.add('mv');setTimeout(()=>{fresh.delete('mv');paint()},1200);sync();offer('filed to '+to,sn);
 }
 
 // ---- times: "@friday 12pm" keeps its time, so the day's reminders list in time order.
@@ -672,6 +672,22 @@ function dates(e){ // just typed a space or Enter: if the words after the last @
   const d=m&&when(m[1]);if(!d)return;
   const a=s+m.index+m[0].length-m[1].length-1;
   ed.setRangeText(`[[${d}|${m[1].trim()}]]`,a,end,'preserve');sync();
+}
+
+function span(q,b=new Date()){ // search words -> [from,to] days (YYYY-MM-DD), or null: yesterday, last week, jan 2024, 2024-03, past 10 days ...
+  q=q.toLowerCase().trim().replace(/\s+/g,' ');const y=b.getFullYear(),mo=b.getMonth(),dd=b.getDate(),r=(a,c)=>[ymd(a),ymd(c)],today=ymd(b);let m;
+  if(m=/^(this|last) (week|month|year)$/.exec(q)){const l=m[1]=='last';
+    if(m[2]=='week'){const s0=dd-((b.getDay()+6)%7)-(l?7:0);return r(new Date(y,mo,s0),new Date(y,mo,s0+6))}
+    if(m[2]=='month')return r(new Date(y,mo-l,1),new Date(y,mo+1-l,0));
+    return r(new Date(y-l,0,1),new Date(y-l,11,31))}
+  if(m=/^(?:past|last) (\d+) (day|week|month)s?$/.exec(q)){const n=+m[1],a=new Date(y,mo,dd);m[2]=='day'?a.setDate(dd-n):m[2]=='week'?a.setDate(dd-7*n):a.setMonth(mo-n);return[ymd(a),today]}
+  if(m=/^last (\w+)$/.exec(q)){if(!(m[1] in WD))return null;const a=new Date(y,mo,dd-((b.getDay()-WD[m[1]]+6)%7+1));return r(a,a)}
+  if(m=/^(\d{4})$/.exec(q))return[q+'-01-01',q+'-12-31'];
+  if(m=/^(\d{4})-(\d\d)$/.exec(q))return r(new Date(+m[1],m[2]-1,1),new Date(+m[1],m[2],0));
+  if(m=/^([a-z]{3,9}),? (\d{4})$/.exec(q)){const i=monIdx(m[1]);return i<0?null:r(new Date(+m[2],i,1),new Date(+m[2],i+1,0))}
+  if(/^[a-z]{3,9}$/.test(q)&&!(q in WD)&&monIdx(q)>=0){const i=monIdx(q);return r(new Date(i>mo?y-1:y,i,1),new Date(i>mo?y-1:y,i+1,0))}
+  if(/^(next|in|on|this|\+)/.test(q)||q in WD)return null;
+  let d=when(q,b);if(!d)return null;if(d>today&&q!='tomorrow'&&q!='tmrw')d=(+d.slice(0,4)-1)+d.slice(4);return[d,d];
 }
 
 // ---- mentions: lines in other notes that link to this page. On a day that's the reminders you left for it (open by default from
@@ -871,7 +887,14 @@ function list(){
     const row=(id,n,s,ln)=>({l:(n.p?'★ ':'')+(n.t.includes('<<<<<<< this device')?'⚠ ':'')+app.title(n),s,id,go:()=>{app.open(id);at(ln)}});
     rows=(q?search(q).map(r=>row(r.id,r.n,r.s,r.ln)):Object.entries(app.notes)
       .sort((a,b)=>(b[1].p||0)-(a[1].p||0)||b[1].m-a[1].m).map(([id,n])=>row(id,n))).slice(0,60);
-    if(q&&!rows.some(r=>r.l.toLowerCase()==q))rows.push({l:'+ '+I.value.trim(),go:()=>app.create(`# ${I.value.trim()}\n\n`)});
+    const sp=q&&span(q);
+    if(sp){ // the days it names come first; a single day that has no page yet can be opened (and written) anyway
+      const ds=dated().filter(x=>x[1][0]>=sp[0]&&x[1][0]<=sp[1]).reverse(),pre=ds.slice(0,7).map(([id,m])=>({l:`${m[0]} ${wd(m[0])}`,s:skim(app.notes[id]),id,go:()=>app.open(id)}));
+      if(ds.length>7)pre.push({l:`${ds.length-7} more days · open the notebook`,stay:1,go:()=>{I.value='@'+sp[0].slice(0,7);list()}});
+      if(sp[0]==sp[1]&&!ds.length)pre.push({l:`${sp[0]} ${wd(sp[0])} · no page yet, open it`,go:()=>go(sp[0])});
+      rows=[...pre,...rows];
+    }
+    if(q&&!sp&&!rows.some(r=>r.l.toLowerCase()==q))rows.push({l:'+ '+I.value.trim(),go:()=>app.create(`# ${I.value.trim()}\n\n`)});
   }
   sel=0;draw();
 }
@@ -892,6 +915,8 @@ addEventListener('keydown',e=>{
   const m=e.ctrlKey||e.metaKey;
   if(m&&e.key=='k'){e.preventDefault();pal()}
   else if(e.altKey&&(e.key=='ArrowLeft'||e.key=='ArrowRight')){e.preventDefault();turn(e.key=='ArrowLeft'?-1:1,e.shiftKey)}
+  else if(e.altKey&&e.key=='ArrowDown'){e.preventDefault();BK.hidden=1;today()} // home
+  else if(e.altKey&&e.key=='ArrowUp'){e.preventDefault();BK.hidden?zoom(1):0} // up to the month's notebook, again for the shelf
   else if(m&&e.key=='b'){e.preventDefault();BK.hidden?zoom(1):zoom(0)}
   else if(m&&e.key=='e'){e.preventDefault();app.cmds.preview()}
   else if(e.key=='Escape'){if(!BK.hidden)BK.hidden=1;else if(!P.hidden||!M.hidden)P.hidden=M.hidden=1;else if(app.prev)view(0)}
@@ -899,9 +924,6 @@ addEventListener('keydown',e=>{
 
 // ---- commands (plugins add more via app.cmd)
 app.cmd('notebooks',()=>{pal();I.value='@'+(DT.exec(app.title(cur()))?.[1]||'');list()});
-app.cmd('today',today);
-app.cmd('previous day',()=>step(-1));
-app.cmd('next day',()=>step(1));
 app.cmd('new',()=>app.create());
 app.cmd('preview',()=>app.view(!app.prev));
 app.cmd('pin',()=>togglePin(cur()));
