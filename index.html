@@ -22,6 +22,9 @@ body{--w:44rem;display:flex;flex-direction:column;max-width:var(--w);margin:auto
 #acts{display:flex;gap:1.1rem;align-items:center;padding-bottom:.3rem}
 #acts span{padding:.4rem .5rem;margin:-.4rem -.5rem}
 #acts span:hover{color:var(--fg)}
+#acts .wd{color:var(--dim);font-size:.95rem}#acts #binfo,#acts #bsync{opacity:.55}#acts .wd:hover{opacity:1}
+@media(max-width:640px){#acts .wd{display:none}}
+#pw .row{display:flex;justify-content:space-between;align-items:center;gap:1rem}#pw input[type=color]{width:2rem;height:1.4rem;padding:0;border:0;background:none;cursor:pointer}#pw .row button{margin:0}
 #pv{flex:1;margin:0;padding:1rem 1.25rem 40vh;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 @media(min-width:900px){:root,body{--w:54rem}}
 #wrap{position:relative;flex:1;min-height:0}
@@ -52,19 +55,19 @@ html,body,#ed,#pv,#bk,#mg{touch-action:pan-y} /* we handle sideways swipes and p
 .bm{position:absolute;top:-7px;left:50%;margin-left:-3px;width:6px;height:22px;background:var(--hl)}
 .yl{flex:none;align-self:flex-end;writing-mode:vertical-rl;transform:rotate(180deg);font:.72rem var(--mono);letter-spacing:.2em;color:var(--dim);margin:0 .5rem 0 1.2rem}.yl:first-child{margin-left:0}
 .spine.loose{background:none;color:var(--dim);outline:1px dashed var(--dim);outline-offset:-1px}.spine.loose::before,.spine.loose::after{display:none}.spine.loose span{background:none;color:var(--dim);padding:0}.spine.loose i{color:var(--dim)}
-.spine.cur{transform:translateY(-12px)}.spine:hover{transform:translateY(-6px)}
+.spine:hover{filter:brightness(1.12)}
 #bk .pages{gap:.6rem;align-items:flex-start;scroll-snap-type:x proximity}#bk .pages small{color:var(--dim)}
 #bk .cv{position:relative;display:flex;align-items:flex-end;justify-content:space-between;gap:1rem;align-self:center;width:calc(100% - 2.5rem);max-width:41.5rem;margin:.2rem 0 1.6rem;padding:1.7rem 1rem;border-radius:4px;background-color:color-mix(in srgb,var(--c) 86%,var(--bg));background-image:linear-gradient(180deg,#ffffff14,#0000 30%,#00000026);cursor:pointer}
 .cv::before,.cv::after{content:"";position:absolute;left:0;right:0;height:4px;border-block:1px solid #e3d3a36b}.cv::before{top:10px}.cv::after{bottom:10px}
 .cv .cl{background:#efe7d3;color:#3a352d;padding:.5rem .9rem .6rem}.cv small{display:block;font:.66rem var(--mono);letter-spacing:.14em;text-transform:uppercase;color:#7a7060}.cv b{display:block;font:500 2.4rem/1 var(--sans);letter-spacing:-.05em}
 .cv span{font:.68rem/1.5 var(--mono);color:#e3d3a3;text-align:right}
-.pg{position:relative;flex:none;display:flex;flex-direction:column;width:9.5rem;height:calc(11rem + var(--l,0)*8rem);padding:.6rem .75rem .6rem;border-radius:2px 6px 6px 2px;background:var(--paper);box-shadow:0 0 0 1px var(--line),2px 2px 0 var(--line),4px 4px 0 var(--line);overflow:hidden;cursor:pointer;scroll-snap-align:center;transition:transform .2s var(--ease)}
-.pg:hover{transform:translateY(-4px)}
+.pg{position:relative;flex:none;display:flex;flex-direction:column;width:9.5rem;height:15rem;padding:.6rem .75rem .6rem;border-radius:2px 6px 6px 2px;background:var(--paper);box-shadow:0 0 0 1px var(--line),2px 2px 0 var(--line),4px 4px 0 var(--line);overflow:hidden;cursor:pointer;scroll-snap-align:center;transition:transform .2s var(--ease)}
+.pg:hover{filter:brightness(.97)}
 .pg b{font:500 3.2rem/1 var(--sans);letter-spacing:-.06em;color:var(--c)}.pg b.s{font-size:1.3rem;letter-spacing:-.03em;line-height:1.15;overflow-wrap:anywhere;color:var(--fg)}
 .pg em{font:normal .68rem var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin:.1rem 0 .5rem}
 .pg p{flex:1;margin:0;color:var(--dim);font-size:.7rem;line-height:1.05rem;overflow:hidden;overflow-wrap:anywhere;background:repeating-linear-gradient(transparent 0 calc(1.05rem - 1px),var(--line) calc(1.05rem - 1px) 1.05rem)}.pg i{font:normal .66rem var(--mono);color:var(--dim);padding-top:.4rem}
 .pg .bm{top:-1px;left:auto;right:12px;margin:0;width:8px;height:26px}
-.pg.cur{transform:translateY(-4px)}
+
 #ts{position:fixed;top:0;left:50%;z-index:9;font:.72rem var(--mono);letter-spacing:.14em;background:var(--fg);color:var(--bg);padding:.35rem .9rem;animation:s .2s var(--ease);transform:translateX(-50%)}
 #pv .props{display:flex;flex-wrap:wrap;gap:.2rem 1.2rem;margin:.4rem 0 1.2rem;color:var(--dim);font:.72rem var(--mono)}#pv .props b{color:var(--fg);font-weight:500}
 #pv{display:none}
@@ -132,7 +135,7 @@ html,body,#ed,#pv,#bk,#mg{touch-action:pan-y} /* we handle sideways swipes and p
 #menu div:has(input){display:flex;justify-content:space-between;align-items:center;gap:1.5rem}
 #menu input[type=color]{width:2rem;height:1.4rem;border:0;padding:0;background:none;cursor:pointer}
 </style>
-<div id=bar><span id=t></span><span id=acts><span id=pg hidden><span id=pp>‹</span> <span id=pn>›</span></span><span id=goto hidden>open ↗</span><span id=tb hidden title=sections>≡</span><span id=more>⋯</span></span></div>
+<div id=bar><span id=t></span><span id=acts><span id=pg hidden><span id=pp>‹</span> <span id=pn>›</span></span><span id=goto hidden>open ↗</span><span id=tb hidden title=sections>≡</span><span class=wd id=binfo title=info>ⓘ</span><span class=wd id=bsync title="sync book">⇄</span><span class=wd id=bnew title="new page">+</span><span class=wd id=bpin title=pin>☆</span><span class=wd id=bdel title=delete>🗑</span><span id=more>⋯</span></span></div>
 <div id=toc hidden></div>
 <div id=fc hidden></div>
 <div id=ip hidden><input id=ipq placeholder="Find info…" autocomplete=off><div class=tb><u data-a=0>this page</u><u data-a=1>everything</u></div><div id=il></div></div>
@@ -277,11 +280,11 @@ function book(lv,ym){
   if(lv==2){ // the shelf: a spine per month. Width = pages written
     const ks=Object.keys(by).sort(),cm=DT.exec(app.title(cur()))?.[1]||day.slice(0,7);
     BK.innerHTML=hd('bookshelf',pl(ks.length,'book'),pl(p.length,'page')+(loose.length?` · ${loose.length} loose`:''))+
-      `<div class=shelf><div class="spine loose" data-m=loose style="--w:34px;--h:9rem"><span>loose</span><i>${loose.length}</i></div>`+
+      `<div class=shelf><div class="spine loose" data-m=loose style="--w:34px;--h:11rem"><span>loose</span><i>${loose.length}</i></div>`+
       ks.map((k,i)=>{
         const[y,m]=k.split('-').map(Number);
         return(!i||k.slice(0,4)!=ks[i-1].slice(0,4)?`<div class=yl>${k.slice(0,4)}</div>`:'')+
-          `<div class="spine v${m%3}${k==cm?' cur':''}" data-m=${k} style="--w:${Math.min(72,34+by[k].length*3)}px;--h:${11+m%4*.7}rem;--c:${cloth(k)}">${k==cm?'<u class=bm></u>':''}<span>${k}</span><i>${by[k].length}</i></div>`;
+          `<div class="spine v${m%3}${k==cm?' cur':''}" data-m=${k} style="--w:${Math.min(72,34+by[k].length*3)}px;--h:11rem;--c:${cloth(k)}">${k==cm?'<u class=bm></u>':''}<span>${k}</span><i>${by[k].length}</i></div>`;
       }).join('')+'</div>';
   }else{ // an open book: page cards hang from a rule; taller = more written, gaps = days you skipped
     const items=ym=='loose'?loose.sort((a,b)=>a[1].m-b[1].m).slice(-200):(by[ym]||[]).map(([id])=>[id,app.notes[id]]);
@@ -522,6 +525,7 @@ function ipDraw(){ // right-hand panel: this page's info, or all of it (secrets 
     .map(([k,f])=>{const g=ipAll&&f.pg!==last?`<div class=g>${esc(f.pg||'unfiled')}</div>`:'';last=f.pg;
       return g+`<div class=r data-f="${k}"><b>${esc(f.l)}</b><small>${f.s?'🔒 secret':esc(f.v)}</small></div>`}).join('')||'<small>nothing here</small>';
 }
+function ipToggle(){if($('#ip').hidden){ipAll=mine().length?0:1;ipOpen()}else $('#ip').hidden=1}
 function ipOpen(){$('#ip').hidden=0;ipDraw();if(matchMedia('(hover:hover)').matches)$('#ipq').focus()}
 $('#fc').onclick=()=>{ipAll=0;ipOpen()};
 $('#ipq').oninput=ipDraw;
@@ -833,7 +837,7 @@ function heading(n){ // big serif date (or title) above the page
   const d=new Date(+t.slice(0,4),t.slice(5,7)-1,+t.slice(8,10)),f=o=>d.toLocaleDateString(undefined,o);
   return`<small>${esc(f({month:'long',year:'numeric'}))}</small><span>${esc(f({weekday:'long'}))} ${d.getDate()}</span>`;
 }
-function head(){$('#t').innerHTML=heading(cur());document.title=label(cur());$('#pg').hidden=!DT.test(app.title(cur()));paint();upd();strip();toc();mentions()}
+function head(){$('#t').innerHTML=heading(cur());document.title=label(cur());$('#pg').hidden=!DT.test(app.title(cur()));paint();upd();strip();toc();mentions();$('#bpin').textContent=cur().p?'★':'☆'}
 let tm;
 function sync(){const n=cur();n.t=mask(ed.value);n.m=Date.now();dirty.add(app.cur);head();clearTimeout(tm);tm=setTimeout(app.save,300)}
 let pt;
@@ -897,7 +901,13 @@ function ctx(el,fn){
   el.addEventListener('pointerdown',e=>{el.lp=0;if(e.pointerType!='mouse')t=setTimeout(()=>{el.lp=1;fn(e,e.clientX,e.clientY)},500)});
   ['pointerup','pointermove','pointercancel'].forEach(k=>el.addEventListener(k,()=>clearTimeout(t)));
 }
-ctx(bar,(e,x,y)=>app.menu(x,y,Object.entries(app.cmds)));
+const HIDE=new Set(['notebooks','info','new','pin','delete','sync book','page width','colors','folder','settings','preview']);
+function moreItems(){
+  const n=cur(),w=matchMedia('(max-width:640px)').matches;
+  return[['preview',app.cmds.preview],...(w?[['new',app.cmds.new],[n.p?'unpin':'pin',app.cmds.pin],['delete',app.cmds.delete],['info',()=>ipToggle()],['sync book',app.cmds['sync book']]]:[]),
+    ['settings',app.cmds.settings],...Object.entries(app.cmds).filter(([k])=>!HIDE.has(k))];
+}
+ctx(bar,(e,x,y)=>app.menu(x,y,moreItems()));
 let lt=0,dbl=0; // double-tap the title bar: straight back to today
 addEventListener('pointerdown',e=>{
   const on=e.target.closest('#bar')&&!e.target.closest('#acts')||e.target==P;
@@ -905,7 +915,9 @@ addEventListener('pointerdown',e=>{
 },true);
 bar.onclick=e=>{if(dbl)return dbl=0;if(bar.lp)return bar.lp=0;pal()};
 for(const[b,d]of[['#pp',-1],['#pn',1]])$(b).onclick=e=>{e.stopPropagation();turn(d)};
-$('#more').onclick=e=>{e.stopPropagation();const r=e.target.getBoundingClientRect();app.menu(r.left,r.bottom,Object.entries(app.cmds))};
+$('#more').onclick=e=>{e.stopPropagation();const r=e.target.getBoundingClientRect();app.menu(r.left,r.bottom,moreItems())};
+for(const[b,f]of[['#binfo',()=>ipToggle()],['#bsync',()=>app.cmds['sync book']()],['#bnew',()=>app.cmds.new()],['#bpin',()=>{togglePin(cur());head()}],['#bdel',()=>rm(app.cur)]])
+  $(b).onclick=e=>{e.stopPropagation();f()};
 
 // ---- switcher / command palette
 let sel=0,rows=[];
@@ -1097,15 +1109,21 @@ app.cmd('sync book',()=>{ // pick the other device's book to merge in (you revie
   }});f.addEventListener('cancel',()=>exportNotes());f.click();
 });
 const wide=()=>document.body.style.setProperty('--w',store.narrow?'44rem':'');wide();
-app.cmd('page width',()=>{store.narrow?delete store.narrow:store.narrow='1';wide()});
-app.cmd('colors',()=>{ // accent / background / text; the rest of the palette follows
-  const cs=getComputedStyle(root),th=J(store.theme,{});
-  M.replaceChildren(...[['acc','accent'],['bg','background'],['fg','text']].map(([k,l])=>{
-    const d=document.createElement('div'),i=Object.assign(document.createElement('input'),{type:'color',value:cs.getPropertyValue('--'+k).trim(),
-      oninput:()=>{th[k]=i.value;store.theme=JSON.stringify(th);applyTheme(th)}});
-    d.append(l,i);return d;
-  }),Object.assign(document.createElement('div'),{textContent:'reset colours',onclick:()=>{delete store.theme;location.reload()}}));
-  M.hidden=0;M.style.left=Math.max(0,innerWidth/2-100)+'px';M.style.top='4rem';
+app.cmd('settings',()=>{ // colours, page width, notes folder, sync: one place
+  const cs=getComputedStyle(root),th=J(store.theme,{}),d=document.createElement('div');d.id='pw';
+  d.innerHTML='<form><p><b>settings</b></p>'+[['acc','accent'],['bg','background'],['fg','text']].map(([k,l])=>`<div class=row>${l}<input type=color data-k=${k} value="${cs.getPropertyValue('--'+k).trim()}"></div>`).join('')+
+    `<div class=row>colours<button type=button data-a=reset>reset</button></div><div class=row>page width<button type=button data-a=w>${store.narrow?'narrow':'wide'}</button></div>`+
+    (app.cmds.folder?'<div class=row>notes folder<button type=button data-a=folder>choose…</button></div>':'')+
+    '<div class=row>book<button type=button data-a=sync>sync…</button></div><div><button type=button data-a=close>close</button></div></form>';
+  d.oninput=e=>{const k=e.target.dataset.k;if(k){th[k]=e.target.value;store.theme=JSON.stringify(th);applyTheme(th)}};
+  d.onclick=e=>{const a=e.target.dataset.a;
+    if(e.target==d||a=='close')d.remove();
+    else if(a=='w'){store.narrow?delete store.narrow:store.narrow='1';wide();e.target.textContent=store.narrow?'narrow':'wide'}
+    else if(a=='reset'){delete store.theme;location.reload()}
+    else if(a=='folder'){d.remove();app.cmds.folder()}
+    else if(a=='sync'){d.remove();app.cmds['sync book']()}};
+  d.onkeydown=e=>e.key=='Escape'&&d.remove();
+  document.body.append(d);d.querySelector('button').focus();
 });
 
 // ---- folder mode (desktop Chrome/Edge): notes are real .md files in a folder you pick.
@@ -1184,7 +1202,7 @@ Just type. The first line is the title. Everything saves itself.
 
 **On your computer** (Chrome or Edge): run the folder command and pick a folder, such as your Obsidian vault or one inside OneDrive. Every note becomes a plain .md file there, and changes made outside the app show up when you return to it. Deleted notes go to a .trash folder inside it.
 
-**Moving notes between devices:** notes live in this browser. Run sync book from the menu (the three dots). Pick the other device's book file to merge it in, or cancel the picker to just send yours. Either way you end up sending your whole book as one .txt file (named with its page count): share it to OneDrive, email, anything. Merging shows a side-by-side review of every page that would change (left is what you have, right is what you'd end up with), and you can merge, keep yours, take theirs or skip each one. Edits are merged line by line against what the two devices last shared; true clashes are marked with <<<<<<< inside the page. Deletes don't travel.
+**Moving notes between devices:** notes live in this browser. Press the ⇄ button in the top bar (on a phone: sync book in the ⋯ menu). Pick the other device's book file to merge it in, or cancel the picker to just send yours. Either way you end up sending your whole book as one .txt file (named with its page count): share it to OneDrive, email, anything. Merging shows a side-by-side review of every page that would change (left is what you have, right is what you'd end up with), and you can merge, keep yours, take theirs or skip each one. Edits are merged line by line against what the two devices last shared; true clashes are marked with <<<<<<< inside the page. Deletes don't travel.
 
 **Info and secrets:** write a piece of info on a line with a [[link]], like email:: sam@acme.com, and it files itself onto that page as a small chip in your text (the page shows 'info · 3' above the text; tap it for a side panel of that page's info, or run info to browse everything, secrets included). Some labels are metadata: alias:: Bob lets [[Bob]] find this page, tag:: work makes it findable as tag:work, and date:: dec 20 (or from:: dec 20; to:: dec 28) puts the page into date searches. Wrap a secret in double bars, like ||work gmail: hunter2||, and it is encrypted with a passphrase that is only ever kept in memory. Info travels in sync book; secrets stay encrypted. There is no way to recover a forgotten passphrase. Typing a label and :: and a space on a line with a [[link]] drops in the value you already have for it, as plain text you can edit. On a phone a key bar above the keyboard has the symbols that are awkward to type: links, ::, double bars, >>, heading level and list dash.
 
