@@ -108,6 +108,7 @@ html,body,#ed,#pv,#bk,#mg{touch-action:pan-y} /* we handle sideways swipes and p
 #ip .tb{color:var(--dim);margin-bottom:.5rem}#ip .tb u{cursor:pointer;text-decoration:none;margin-right:1rem;padding-bottom:.1rem}#ip .tb u.on{color:var(--fg);border-bottom:2px solid var(--hl)}
 #ip .r{padding:.4rem .3rem;border-bottom:1px solid var(--line);cursor:pointer}#ip .r:hover{background:var(--hi)}#ip .r b{display:block;font-weight:500}#ip .r small{color:var(--dim);word-break:break-all;font-size:inherit}
 #ip .g{color:var(--dim);margin:.9rem 0 .1rem;letter-spacing:.1em;text-transform:uppercase;font-size:.62rem}
+#gc{position:fixed;z-index:6;top:0;right:0;bottom:0;width:min(22rem,92vw);background:var(--bg);border-left:1px solid var(--fg);animation:f .15s}#gc iframe{width:100%;height:100%;border:0}
 #bk .sel{outline:2px solid var(--hl);outline-offset:-2px}
 #hl .chip{background:var(--line)}#hl .chip.in{animation:fl 1.1s var(--ease)}#hl .sec{color:transparent;background:var(--dim)}
 @keyframes fl{from{background:var(--hl);opacity:.25}}
@@ -136,9 +137,10 @@ html,body,#ed,#pv,#bk,#mg{touch-action:pan-y} /* we handle sideways swipes and p
 #menu div:has(input){display:flex;justify-content:space-between;align-items:center;gap:1.5rem}
 #menu input[type=color]{width:2rem;height:1.4rem;border:0;padding:0;background:none;cursor:pointer}
 </style>
-<div id=bar><span id=t></span><span id=acts><span id=pg hidden><span id=pp>‹</span> <span id=pn>›</span></span><span id=goto hidden>open ↗</span><span id=tb hidden title=sections>≡</span><span id=hb class=off title="back (Ctrl+Alt+←)">↶</span><span id=hf class=off title="forward (Ctrl+Alt+→)">↷</span><span class=wd id=bsync title="sync book">⇄</span><span class=wd id=bnew title="new page">+</span><span class=wd id=bpin title=pin>☆</span><span id=more>⋯</span></span></div>
+<div id=bar><span id=t></span><span id=acts><span id=pg hidden><span id=pp>‹</span> <span id=pn>›</span></span><span id=goto hidden>open ↗</span><span id=tb hidden title=sections>≡</span><span id=hb class=off title="back (Ctrl+Alt+←)">↶</span><span id=hf class=off title="forward (Ctrl+Alt+→)">↷</span><span class=wd id=bcal title="calendar (Alt+C)" hidden>📅</span><span class=wd id=bsync title="sync book">⇄</span><span class=wd id=bnew title="new page">+</span><span class=wd id=bpin title=pin>☆</span><span id=more>⋯</span></span></div>
 <div id=toc hidden></div>
 <div id=fc hidden></div>
+<div id=gc hidden></div>
 <div id=ip hidden><input id=ipq placeholder="Find info…" autocomplete=off><div class=tb><u data-a=0>this page</u><u data-a=1>everything</u></div><div id=il></div></div>
 <div id=bl hidden></div>
 <div id=wrap><div id=hl></div><textarea id=ed spellcheck=false placeholder="Start writing…"></textarea></div>
@@ -538,12 +540,20 @@ function ipDraw(){ // right-hand panel: this page's info, or all of it (secrets 
     .map(([k,f])=>{const g=ipAll&&f.pg!==last?`<div class=g>${esc(f.pg||'unfiled')}</div>`:'';last=f.pg;
       return g+`<div class=r data-f="${k}"><b>${esc(f.l)}</b><small>${f.s?'🔒 secret':esc(f.v)}</small></div>`}).join('')||'<small>nothing here</small>';
 }
+const gids=()=>J(store.gcal,[]);
+function gcToggle(){ // live agenda from Google Calendar in a side panel (needs you signed in to Google here, or public calendars)
+  const g=$('#gc');if(!g.hidden)return g.hidden=1;
+  const t=app.title(cur()),d=DT.test(t)?t:ymd(new Date()),e=ymd(new Date(+d.slice(0,4),+d.slice(5,7)-1,+d.slice(8)+7)),dd=x=>x.replace(/-/g,'');
+  const p=new URLSearchParams([['mode','AGENDA'],['showTitle','0'],['showNav','0'],['showPrint','0'],['showTabs','0'],['showCalendars','0'],['showTz','0'],
+    ['ctz',Intl.DateTimeFormat().resolvedOptions().timeZone],['bgcolor',getComputedStyle(root).getPropertyValue('--bg').trim()],['dates',dd(d)+'/'+dd(e)],...gids().map(i=>['src',i])]);
+  g.innerHTML=`<iframe src="https://calendar.google.com/calendar/embed?${p}"></iframe>`;g.hidden=0;
+}
 function ipToggle(){if($('#ip').hidden){ipAll=mine().length?0:1;ipOpen()}else $('#ip').hidden=1}
 function ipOpen(){$('#ip').hidden=0;ipDraw();if(matchMedia('(hover:hover)').matches)$('#ipq').focus()}
 $('#fc').onclick=()=>{ipAll=0;ipOpen()};
 $('#ipq').oninput=ipDraw;
 $('#ip').onclick=e=>{const k=e.target.closest('[data-f]')?.dataset.f,t=e.target.closest('.tb u');if(k)showFact(k);else if(t){ipAll=+t.dataset.a;ipDraw()}};
-addEventListener('pointerdown',e=>{if(!$('#ip').hidden&&!e.target.closest('#ip,#fc,#pw'))$('#ip').hidden=1});
+addEventListener('pointerdown',e=>{if(!$('#ip').hidden&&!e.target.closest('#ip,#fc,#pw'))$('#ip').hidden=1;if(!$('#gc').hidden&&!e.target.closest('#gc,#bcal,#pw'))$('#gc').hidden=1});
 
 // ---- vault: secrets are sealed with a key made from your passphrase, which is kept in memory only (5 idle minutes, then it forgets).
 let pw,pwT,ul,busy,declined=0;
@@ -825,10 +835,9 @@ function eventsOn(ds){
   const[y,mo,d]=ds.split('-').map(Number),D=new Date(y,mo-1,d);
   return evc.filter(e=>hits(e,D)).map(e=>({t:e.all?'':e.s.toTimeString().slice(0,5),n:e.title||'(no title)',c:e.cal})).sort((a,b)=>a.t<b.t?-1:a.t>b.t?1:0);
 }
-const calUrl=u=>store.calproxy?store.calproxy.replace(/\/$/,'')+'/?u='+encodeURIComponent(u):u.replace(/^webcal:/i,'https:'); // via your own proxy (worker.js) if set
 async function calFetch(force){ // refresh calendars that came from a link (hourly); a server that refuses keeps its last copy
   let ch=0;
-  for(const c of cals)if(c.u&&(force||Date.now()-(c.at||0)>36e5))try{const r=await fetch(calUrl(c.u));if(r.ok){c.t=await r.text();c.at=Date.now();ch=1}}catch{}
+  for(const c of cals)if(c.u&&(force||Date.now()-(c.at||0)>36e5))try{const r=await fetch(c.u.replace(/^webcal:/i,'https:'));if(r.ok){c.t=await r.text();c.at=Date.now();ch=1}}catch{}
   if(ch){saveCals();if(cur())mentions()}
 }
 const side=matchMedia('(min-width:1280px)');side.onchange=()=>cur()&&mentions();
@@ -931,7 +940,7 @@ function heading(n){ // big serif date (or title) above the page
   const d=new Date(+t.slice(0,4),t.slice(5,7)-1,+t.slice(8,10)),f=o=>d.toLocaleDateString(undefined,o);
   return`<small>${esc(f({month:'long',year:'numeric'}))}</small><span>${esc(f({weekday:'long'}))} ${d.getDate()}</span>`;
 }
-function head(){$('#t').innerHTML=heading(cur());document.title=label(cur());$('#pg').hidden=!DT.test(app.title(cur()));paint();upd();strip();toc();mentions();$('#bpin').textContent=cur().p?'★':'☆';$('#hb').classList.toggle('off',hp<1);$('#hf').classList.toggle('off',hp>=hist.length-1)}
+function head(){$('#t').innerHTML=heading(cur());document.title=label(cur());$('#pg').hidden=!DT.test(app.title(cur()));paint();upd();strip();toc();mentions();$('#bpin').textContent=cur().p?'★':'☆';$('#bcal').hidden=!gids().length;$('#hb').classList.toggle('off',hp<1);$('#hf').classList.toggle('off',hp>=hist.length-1)}
 let tm;
 function sync(){const n=cur();if(hist[hp]?.f)delete hist[hp].f;n.t=mask(ed.value);n.m=Date.now();dirty.add(app.cur);head();clearTimeout(tm);tm=setTimeout(app.save,300)}
 let pt;
@@ -1016,7 +1025,7 @@ function ctx(el,fn){
 const HIDE=new Set(['notebooks','info','new','pin','delete','sync book','page width','colors','folder','settings','preview']);
 function moreItems(){
   const n=cur(),w=matchMedia('(max-width:640px)').matches;
-  return[['preview',app.cmds.preview],...(w?[['new',app.cmds.new],[n.p?'unpin':'pin',app.cmds.pin],['sync book',app.cmds['sync book']]]:[]),
+  return[['preview',app.cmds.preview],...(w?[...(gids().length?[['calendar',gcToggle]]:[]),['new',app.cmds.new],[n.p?'unpin':'pin',app.cmds.pin],['sync book',app.cmds['sync book']]]:[]),
     ['info',()=>ipToggle()],['delete',app.cmds.delete],['settings',app.cmds.settings],...Object.entries(app.cmds).filter(([k])=>!HIDE.has(k))];
 }
 ctx(bar,(e,x,y)=>app.menu(x,y,moreItems()));
@@ -1028,7 +1037,7 @@ addEventListener('pointerdown',e=>{
 bar.onclick=e=>{if(dbl)return dbl=0;if(bar.lp)return bar.lp=0;pal()};
 for(const[b,d]of[['#pp',-1],['#pn',1]])$(b).onclick=e=>{e.stopPropagation();turn(d)};
 $('#more').onclick=e=>{e.stopPropagation();const r=e.target.getBoundingClientRect();app.menu(r.left,r.bottom,moreItems())};
-for(const[b,f]of[['#hb',()=>hgo(-1)],['#hf',()=>hgo(1)],['#bsync',()=>app.cmds['sync book']()],['#bnew',()=>app.cmds.new()],['#bpin',()=>{togglePin(cur());head()}]])
+for(const[b,f]of[['#bcal',()=>gcToggle()],['#hb',()=>hgo(-1)],['#hf',()=>hgo(1)],['#bsync',()=>app.cmds['sync book']()],['#bnew',()=>app.cmds.new()],['#bpin',()=>{togglePin(cur());head()}]])
   $(b).onclick=e=>{e.stopPropagation();f()};
 
 // ---- switcher / command palette
@@ -1086,6 +1095,7 @@ addEventListener('keydown',e=>{
   else if(e.altKey&&!m&&!e.shiftKey&&e.code=='KeyN'){e.preventDefault();app.cmds.new()}
   else if(e.altKey&&!m&&!e.shiftKey&&e.code=='KeyM'){e.preventDefault();rm(app.cur)}
   else if(e.altKey&&!m&&!e.shiftKey&&e.code=='KeyI'){e.preventDefault();ipToggle()}
+  else if(e.altKey&&!m&&!e.shiftKey&&e.code=='KeyC'&&gids().length){e.preventDefault();gcToggle()}
   else if(e.altKey&&!m&&!e.shiftKey&&e.code=='KeyV'){e.preventDefault();dictate()}
   else if(!BK.hidden&&P.hidden&&(e.altKey&&/^Arrow(Left|Right|Down)$/.test(e.key)||e.key=='Enter')){e.preventDefault();bkKey(e.key=='ArrowLeft'?-1:e.key=='ArrowRight'?1:0)} // inside the book: along, or open
   else if(e.altKey&&(e.key=='ArrowLeft'||e.key=='ArrowRight')){e.preventDefault();turn(e.key=='ArrowLeft'?-1:1,e.shiftKey)}
@@ -1093,7 +1103,7 @@ addEventListener('keydown',e=>{
   else if(e.altKey&&e.key=='ArrowUp'){e.preventDefault();zoom(1)} // up to the month's notebook, again for the shelf
   else if(e.altKey&&!m&&e.code=='KeyB'){e.preventDefault();BK.hidden?zoom(1):zoom(0)}
   else if(e.altKey&&!m&&e.code=='KeyE'){e.preventDefault();app.cmds.preview()}
-  else if(e.key=='Escape'){if(!BK.hidden)BK.hidden=1;else if(!$('#ip').hidden)$('#ip').hidden=1;else if(!P.hidden||!M.hidden)P.hidden=M.hidden=1;else if(app.prev)view(0)}
+  else if(e.key=='Escape'){if(!BK.hidden)BK.hidden=1;else if(!$('#gc').hidden)$('#gc').hidden=1;else if(!$('#ip').hidden)$('#ip').hidden=1;else if(!P.hidden||!M.hidden)P.hidden=M.hidden=1;else if(app.prev)view(0)}
 });
 
 // ---- commands (plugins add more via app.cmd)
@@ -1232,7 +1242,7 @@ app.cmd('settings',()=>{ // colours, page width, notes folder, sync: one place
     `<div class=row>colours<button type=button data-a=reset>reset</button></div><div class=row>page width<button type=button data-a=w>${store.narrow?'narrow':'wide'}</button></div>`+
     (app.cmds.folder?'<div class=row>notes folder<button type=button data-a=folder>choose…</button></div>':'')+
     '<div class=row>book<button type=button data-a=sync>sync…</button></div>'+
-    `<div class=row>calendar proxy<button type=button data-a=cproxy>${store.calproxy?'change':'set up'}</button></div>`+
+    `<div class=row>google calendar<button type=button data-a=gcal>${gids().length?gids().length+' set':'set up'}</button></div>`+
     '<div class=row>calendars<span><button type=button data-a=cfile>file…</button> <button type=button data-a=clink>link…</button></span></div>'+
     cals.map((c,i)=>`<div class=row><small>${esc(c.n)}${c.u?' · link':''}</small><button type=button data-a=crm data-i=${i}>remove</button></div>`).join('')+
     '<div><button type=button data-a=close>close</button></div></form>';
@@ -1243,7 +1253,11 @@ app.cmd('settings',()=>{ // colours, page width, notes folder, sync: one place
     else if(a=='reset'){delete store.theme;location.reload()}
     else if(a=='folder'){d.remove();app.cmds.folder()}
     else if(a=='sync'){d.remove();app.cmds['sync book']()}
-    else if(a=='cproxy'){const p=prompt('Address of your calendar proxy (see worker.js in the repo), blank to clear',store.calproxy||'');if(p==null)return;p.trim()?store.calproxy=p.trim():delete store.calproxy;d.remove();app.cmds.settings();calFetch(1)}
+    else if(a=='gcal'){
+      const v=prompt("Google calendars to show: each calendar's address (your own is your Gmail address; others are under Settings > the calendar > Integrate calendar > Calendar ID), separated by commas. A pasted embed link also works. Blank clears.",gids().join(', '));if(v==null)return;
+      const ids=v.includes('src=')?[...v.matchAll(/[?&;]src=([^&"'\s]+)/g)].map(x=>decodeURIComponent(x[1])):v.split(/[,\s]+/).filter(Boolean);
+      ids.length?store.gcal=JSON.stringify(ids):delete store.gcal;d.remove();app.cmds.settings();head();
+    }
     else if(a=='crm'){cals.splice(+e.target.dataset.i,1);saveCals();d.remove();app.cmds.settings();if(cur())mentions()}
     else if(a=='cfile'){
       const f=Object.assign(document.createElement('input'),{type:'file',accept:'.ics,text/calendar',multiple:true,onchange:async()=>{
@@ -1253,8 +1267,8 @@ app.cmd('settings',()=>{ // colours, page width, notes folder, sync: one place
     else if(a=='clink'){
       const u=prompt('Calendar link (an .ics or webcal:// address)');if(!u)return;
       const n=prompt('Name for it?','calendar')||'calendar';
-      fetch(calUrl(u.trim())).then(r=>r.ok?r.text():Promise.reject()).then(t=>{cals.push({n,u:u.trim(),t,at:Date.now()});saveCals();d.remove();app.cmds.settings();if(cur())mentions()},
-        ()=>alert("That calendar's server doesn't let a web page read it (most don't). Set up the calendar proxy (see worker.js) for live links, or add its .ics file for a snapshot."));
+      fetch(u.trim().replace(/^webcal:/i,'https:')).then(r=>r.ok?r.text():Promise.reject()).then(t=>{cals.push({n,u:u.trim(),t,at:Date.now()});saveCals();d.remove();app.cmds.settings();if(cur())mentions()},
+        ()=>alert("That calendar's server doesn't let a web page read it (most don't). Use the Google Calendar panel for live events, or add its .ics file for a snapshot."));
     }};
   d.onkeydown=e=>e.key=='Escape'&&d.remove();
   document.body.append(d);d.querySelector('button').focus();
@@ -1346,7 +1360,7 @@ Just type. The first line is the title. Everything saves itself.
 
 **Looks:** open settings from the ⋯ menu to change the colours and the page width.
 
-**Calendars, players, voice:** in settings, add a calendar link (live, once you've set up the calendar proxy from worker.js in the repo) or a .ics file (a snapshot you re-add to refresh), and each day lists that day's events above its mentions; it never writes back. A Spotify, YouTube or Apple Music link on a line by itself becomes a player in the preview. On a phone the mic key on the key bar types what you say; Alt+V does the same on a computer.
+**Calendars, players, voice:** in settings, add your Google calendars and the 📅 button (or Alt+C) opens a side panel with what's coming up, live; it needs you signed in to Google in this browser, or the calendars made public. Or add a .ics file (a snapshot you re-add to refresh) and each day lists its events above its mentions. Neither writes back. A Spotify, YouTube or Apple Music link on a line by itself becomes a player in the preview. On a phone the mic key on the key bar types what you say; Alt+V does the same on a computer.
 
 **Extend it:** make a note whose first line is a JS comment ending in .js, e.g. // hello.js, and write code below. It runs at startup with the app object (it asks before running new or changed code):
 
