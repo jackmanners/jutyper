@@ -809,18 +809,19 @@ ed.addEventListener('click',acUpdate);
 ed.addEventListener('blur',acHide);
 
 // ---- notes
-const hist=[];let hp=-1,hrep=0,hnav=0; // pages you've been on; turning to the next/previous day replaces the entry instead of adding one
+const hist=J(store.hist,[]);let hp=hist.length-1,hrep=0,hnav=0; // pages you've been on, kept across reloads (last 200); turning to the next/previous day replaces the entry instead of adding one
 const live=h=>app.notes[h.id]||DT.test(h.t); // a blank day that was dropped when you left it can be opened again by its date
 function hpush(id){
   if(hnav||hist[hp]?.id===id)return;
   const h={id,t:app.title(app.notes[id])};
-  if(hrep&&hp>=0)hist[hp]=h;else{hist.length=hp+1;hist.push(h);if(hist.length>100)hist.shift();hp=hist.length-1}
+  if(hrep&&hp>=0)hist[hp]=h;else{hist.length=hp+1;hist.push(h);if(hist.length>200)hist.shift();hp=hist.length-1}
+  store.hist=JSON.stringify(hist);
 }
 function hgo(d){
   let i=hp+d;while(i>=0&&i<hist.length&&!live(hist[i]))i+=d;
   if(i<0||i>=hist.length)return;
   const h=hist[i];hp=i;hnav=1;try{BK.hidden=1;app.notes[h.id]?open(h.id):go(h.t)}finally{hnav=0}
-  hist[hp]={id:app.cur,t:app.title(cur())};head();
+  hist[hp]={id:app.cur,t:app.title(cur())};store.hist=JSON.stringify(hist);head();
 }
 function open(id){
   const o=cur();if(o)plain();
