@@ -809,14 +809,14 @@ ed.addEventListener('click',acUpdate);
 ed.addEventListener('blur',acHide);
 
 // ---- notes
-const hist=J(store.hist,[]);let hp=hist.length-1,hrep=0,hnav=0; // pages you've been on, kept across reloads (last 60); turning to the next/previous day replaces the entry instead of adding one
+const hist=J(store.hist,[]);let hp=hist.length-1,hrep=0,hnav=0; // pages you've been on, kept across reloads (last 200); turning to the next/previous day replaces the entry instead of adding one
 const live=h=>app.notes[h.id]||DT.test(h.t); // a blank day that was dropped when you left it can be opened again by its date
 function hpush(id){ // every page you land on is a step; a run of day flips keeps at most its last 20, unless you wrote in one (that one stays, and a later run starts fresh)
   if(hnav||hist[hp]?.id===id)return;
   const h={id,t:app.title(app.notes[id])};if(hrep)h.f=1;
   hist.length=hp+1;hist.push(h);
   if(h.f){let k=hist.length;while(k>0&&hist[k-1].f)k--;if(hist.length-k>20)hist.splice(k,1)}
-  if(hist.length>60)hist.shift();
+  if(hist.length>200)hist.shift();
   hp=hist.length-1;store.hist=JSON.stringify(hist);
 }
 function hgo(d){
