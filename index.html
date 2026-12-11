@@ -22,7 +22,7 @@ body{--w:44rem;display:flex;flex-direction:column;max-width:var(--w);margin:auto
 #acts{display:flex;gap:1.1rem;align-items:center;padding-bottom:.3rem}
 #acts span{padding:.4rem .5rem;margin:-.4rem -.5rem}
 #acts span:hover{color:var(--fg)}
-#acts .wd{color:var(--dim);font-size:.95rem}#acts #bsync{opacity:.55}#acts #hb,#acts #hf{color:var(--dim)}#acts .off{opacity:.25;pointer-events:none}#acts .wd:hover{opacity:1}
+#acts .wd{color:var(--dim);font-size:.95rem}#acts #bsync{opacity:.55}#acts #bsync[data-s=ok]{opacity:.9}#acts #bsync[data-s=busy]{opacity:1;animation:f .6s infinite alternate}#acts #bsync[data-s=err]{color:#c0392b;opacity:1}#acts #hb,#acts #hf{color:var(--dim)}#acts .off{opacity:.25;pointer-events:none}#acts .wd:hover{opacity:1}
 @media(max-width:640px){#acts .wd{display:none}}
 #pw .row{display:flex;justify-content:space-between;align-items:center;gap:1rem}#pw input[type=color]{width:2rem;height:1.4rem;padding:0;border:0;background:none;cursor:pointer}#pw .row button{margin:0}
 #pv{flex:1;margin:0;padding:1rem 1.25rem 40vh;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
@@ -145,7 +145,7 @@ html,body,#ed,#pv,#bk,#mg{touch-action:pan-y} /* we handle sideways swipes and p
 <div id=bl hidden></div>
 <div id=wrap><div id=hl></div><textarea id=ed spellcheck=false placeholder="Start writing…"></textarea></div>
 <div id=pv></div>
-<div id=pal hidden><div id=box><input id=q placeholder="Find or create…   @ notebooks   &gt; commands   $ info" autocomplete=off><ul id=list></ul></div></div>
+<div id=pal hidden><div id=box><input id=q placeholder="Find or create…   @ notebooks   &gt; commands   $ info   ! deleted" autocomplete=off><ul id=list></ul></div></div>
 <div id=kb hidden><span data-k="[[">[[ ]]</span><span data-k="::">::</span><span data-k="||">||</span><span data-k=">>">&gt;&gt;</span><span data-k="@">@</span><span data-k="#">#</span><span data-k="-">-</span><span data-k=mic>🎤</span></div>
 <div id=ac hidden></div><div id=ut hidden></div>
 <div id=menu hidden></div>
@@ -928,7 +928,10 @@ function kill(id){
   const n=app.notes[id];delete app.notes[id];
   if(n?.f){delete byPath[n.f];delete hs[id];trash(n).catch(e=>e.name!='NotFoundError'&&status(e))}
 }
+const gone=J(store.gone,{}),saveGone=()=>store.gone=JSON.stringify(gone); // sid -> when it was deleted; travels with the book so other devices delete it too
+const binPush=k=>{const b=J(store.bin,[]).filter(x=>Date.now()-x.at<60*864e5);b.unshift({t:app.notes[k].t,at:Date.now()});store.bin=JSON.stringify(b.slice(0,40))}; // last 40 deleted pages, 60 days
 function del(id){
+  if(app.notes[id]?.t.trim()){binPush(id);gone[sid(id)]=Date.now();saveGone();ghOn&&setTimeout(syncNow,1500)}
   kill(id);
   if(id==app.cur){const n=newest();n?open(n):create()}
   app.save();if(!P.hidden)list();
@@ -942,7 +945,7 @@ function heading(n){ // big serif date (or title) above the page
 }
 function head(){$('#t').innerHTML=heading(cur());document.title=label(cur());$('#pg').hidden=!DT.test(app.title(cur()));paint();upd();strip();toc();mentions();$('#bpin').textContent=cur().p?'★':'☆';$('#bcal').hidden=!gids().length;$('#hb').classList.toggle('off',hp<1);$('#hf').classList.toggle('off',hp>=hist.length-1)}
 let tm;
-function sync(){const n=cur();if(hist[hp]?.f)delete hist[hp].f;n.t=mask(ed.value);n.m=Date.now();dirty.add(app.cur);head();clearTimeout(tm);tm=setTimeout(app.save,300)}
+function sync(){const n=cur();if(hist[hp]?.f)delete hist[hp].f;n.t=mask(ed.value);n.m=Date.now();dirty.add(app.cur);head();clearTimeout(tm);tm=setTimeout(app.save,300);ghOn&&syncSoon()}
 let pt;
 ed.oninput=e=>{if(busy)return;SEC.test(ed.value)?secrets():sync();if(e.data==' ')fill();if(e.data==' '||e.inputType=='insertLineBreak')dates();acUpdate();clearTimeout(pt);pt=setTimeout(()=>plain(),1500)};
 function fill(){ // "email:: " on a line whose page already has that detail: drop the value in as plain text, ready to edit
@@ -995,7 +998,7 @@ KB.onclick=e=>{
 ed.addEventListener('blur',()=>plain());
 addEventListener('visibilitychange',()=>{
   plain();clearTimeout(tm);app.save();
-  if(!document.hidden){scan();calFetch();if(ymd(new Date())!=day&&app.title(cur())==day)today()} // left open overnight: roll over to the new day
+  ghOn&&syncNow();if(!document.hidden){scan();calFetch();if(ymd(new Date())!=day&&app.title(cur())==day)today()} // left open overnight: roll over to the new day
 });
 addEventListener('focus',()=>scan());
 function view(on){
@@ -1025,7 +1028,7 @@ function ctx(el,fn){
 const HIDE=new Set(['notebooks','info','new','pin','delete','sync book','page width','colors','folder','settings','preview']);
 function moreItems(){
   const n=cur(),w=matchMedia('(max-width:640px)').matches;
-  return[['preview',app.cmds.preview],...(w?[...(gids().length?[['calendar',gcToggle]]:[]),['new',app.cmds.new],[n.p?'unpin':'pin',app.cmds.pin],['sync book',app.cmds['sync book']]]:[]),
+  return[['preview',app.cmds.preview],...(w?[...(gids().length?[['calendar',gcToggle]]:[]),['new',app.cmds.new],[n.p?'unpin':'pin',app.cmds.pin],['sync book',syncBtn]]:[]),
     ['info',()=>ipToggle()],['delete',app.cmds.delete],['settings',app.cmds.settings],...Object.entries(app.cmds).filter(([k])=>!HIDE.has(k))];
 }
 ctx(bar,(e,x,y)=>app.menu(x,y,moreItems()));
@@ -1037,7 +1040,7 @@ addEventListener('pointerdown',e=>{
 bar.onclick=e=>{if(dbl)return dbl=0;if(bar.lp)return bar.lp=0;pal()};
 for(const[b,d]of[['#pp',-1],['#pn',1]])$(b).onclick=e=>{e.stopPropagation();turn(d)};
 $('#more').onclick=e=>{e.stopPropagation();const r=e.target.getBoundingClientRect();app.menu(r.left,r.bottom,moreItems())};
-for(const[b,f]of[['#bcal',()=>gcToggle()],['#hb',()=>hgo(-1)],['#hf',()=>hgo(1)],['#bsync',()=>app.cmds['sync book']()],['#bnew',()=>app.cmds.new()],['#bpin',()=>{togglePin(cur());head()}]])
+for(const[b,f]of[['#bcal',()=>gcToggle()],['#hb',()=>hgo(-1)],['#hf',()=>hgo(1)],['#bsync',()=>syncBtn()],['#bnew',()=>app.cmds.new()],['#bpin',()=>{togglePin(cur());head()}]])
   $(b).onclick=e=>{e.stopPropagation();f()};
 
 // ---- switcher / command palette
@@ -1046,6 +1049,9 @@ function pal(){P.hidden=0;I.value='';I.focus();list()}
 function list(){
   const q=I.value.trim().toLowerCase();
   if(q[0]=='>')rows=Object.keys(app.cmds).filter(k=>k.includes(q.slice(1).trim())).map(k=>({l:k,go:app.cmds[k]}));
+  else if(q[0]=='!'){ // deleted pages, newest first: pick one to bring it back
+    rows=J(store.bin,[]).map((x,i)=>({l:app.title({t:x.t}),s:new Date(x.at).toLocaleString(),go:()=>{const b=J(store.bin,[]);b.splice(i,1);store.bin=JSON.stringify(b);create(x.t)}}));
+  }
   else if(q[0]=='$'){ // info: every fact, newest first; pick one to see it
     const a=q.slice(1).trim();
     rows=Object.entries(facts).filter(([,f])=>(f.l+' '+f.pg+' '+(f.s?'':f.v)).toLowerCase().includes(a)).sort((x,y)=>y[1].m-x[1].m)
@@ -1107,6 +1113,7 @@ addEventListener('keydown',e=>{
 });
 
 // ---- commands (plugins add more via app.cmd)
+app.cmd('deleted pages',()=>{pal();I.value='!';list()});
 app.cmd('notebooks',()=>{pal();I.value='@'+(DT.exec(app.title(cur()))?.[1]||'');list()});
 app.cmd('new',()=>app.create());
 app.cmd('preview',()=>app.view(!app.prev));
@@ -1142,10 +1149,22 @@ function merge3(o,a,b){ // o = common ancestor, a = this device, b = incoming (a
   seg(o.length,a.length,b.length);
   return{text:out.join('\n'),bad};
 }
-const bundle=(ids,r=rev())=>{ // the book, plus its facts as one more block (secrets stay sealed)
-  const j=JSON.stringify(facts);
-  return'@@jutyper 1\n'+ids.map(k=>`@@note ${app.notes[k].t.length} ${sid(k,r)}\n${app.notes[k].t}\n`).join('')+(Object.keys(facts).length?`@@note ${j.length} @facts\n${j}\n`:'');
+const canon=v=>JSON.stringify(v,(k,x)=>x&&typeof x=='object'&&!Array.isArray(x)?Object.fromEntries(Object.entries(x).sort(([a],[b])=>a<b?-1:1)):x); // same bytes on every device, or two devices would keep re-sending
+const bundle=(ids,r=rev())=>{ // the book, plus its facts and deletions as more blocks (secrets stay sealed)
+  const j=canon(facts),g=canon(gone);
+  return'@@jutyper 1\n'+[...ids].sort((a,b)=>sid(a,r)<sid(b,r)?-1:1).map(k=>`@@note ${app.notes[k].t.length} ${sid(k,r)}\n${app.notes[k].t}\n`).join('')+(Object.keys(facts).length?`@@note ${j.length} @facts\n${j}\n`:'')+(Object.keys(gone).length?`@@note ${g.length} @gone\n${g}\n`:'');
 };
+function mergeGone(s){ // other devices' deletions: delete here too, unless the page was edited here after it was deleted there
+  for(const[id,ts]of Object.entries(J(s,{}))){
+    if(gone[id]>=ts)continue;
+    const k=lookup(id);
+    if(k&&app.notes[k].m>ts)continue; // edited since: it stays, and the deletion is dropped
+    gone[id]=ts;
+    if(k){binPush(k);kill(k);if(k==app.cur){const n=newest();n?open(n):create()}}
+  }
+  for(const id in gone)if(Date.now()-gone[id]>60*864e5)delete gone[id];
+  saveGone();
+}
 function mergeFacts(s){let n=0;for(const[k,f]of Object.entries(J(s,{})))if(f&&typeof f.l=='string'&&typeof f.pg=='string'&&(!facts[k]||facts[k].m<f.m)){facts[k]=f;n++}if(n)saveFacts();return n}
 function parse(s){ // -> [[id,text],...], or null if it isn't a bundle
   if(!s.startsWith('@@jutyper 1\n'))return null;
@@ -1224,7 +1243,8 @@ app.cmd('sync book',()=>{ // pick the other device's book to merge in (you revie
     for(const file of f.files){
       const s=await file.text();let items;
       try{items=parse(s)}catch(e){alert(`${file.name}: ${e.message}`);continue}
-      for(const[id,t]of items||[['f:'+file.name,s]])if(id=='@facts')nf+=mergeFacts(t);else if(t.trim())ps.push(plan(id,t));
+      for(const[id,t]of items||[['f:'+file.name,s]])if(id=='@facts')nf+=mergeFacts(t);else if(id=='@gone')mergeGone(t);
+      for(const[id,t]of items||[['f:'+file.name,s]])if(id[0]!='@'&&t.trim()&&!(gone[id]&&!lookup(id)))ps.push(plan(id,t));
     }
     const todo=ps.filter(p=>p.kind!='same');
     for(const p of ps)if(p.kind=='same'&&lookup(p.id))was[p.id]=p.t; // identical: just record the exchange
@@ -1235,13 +1255,104 @@ app.cmd('sync book',()=>{ // pick the other device's book to merge in (you revie
     if(how)await exportNotes();
   }});f.addEventListener('cancel',()=>exportNotes());f.click();
 });
+// ---- GitHub sync: the whole book, encrypted with your passphrase (AES-GCM, key from PBKDF2) before it leaves the device, kept as one file
+// in a private repo you own. Each device pulls, merges (same line-by-line merge as sync book), and pushes when something changed.
+// ponytail: one file (fine to a few MB; split by month if it grows); a 304 poll is cheap; two devices pushing at once retry via GitHub's sha check.
+const GH=()=>{const c=J(store.gh,null);return c?.repo&&c.token&&c.pass?c:null};
+let ghOn=!!GH(),ghBusy=0,ghAgain=0,ghTm;const ghKeys={};
+const h8=u=>{let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(s)};
+const u8=b=>Uint8Array.from(atob(b),c=>c.charCodeAt(0));
+const ghKey=async(p,salt)=>ghKeys[p+'|'+h8(salt)]??=await kdf(p,salt);
+async function ghSeal(text,salt,p){
+  const iv=crypto.getRandomValues(new Uint8Array(12)),ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},await ghKey(p,salt),enc.encode(text)));
+  const o=new Uint8Array(28+ct.length);o.set(salt);o.set(iv,16);o.set(ct,28);return o;
+}
+const ghOpen=async(u,p)=>new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:u.slice(16,28)},await ghKey(p,u.slice(0,16)),u.slice(28)));
+function adopt(id,t){ // two devices each made the same day's page: the incoming id wins, so both end with one page
+  if(lookup(id))return;
+  const ti=app.title({t});if(!DT.test(ti))return;
+  const k=Object.keys(app.notes).find(i=>app.title(app.notes[i])==ti&&!app.notes[i].w);if(!k)return;
+  if(dir){if(app.notes[k].f)link[id]=app.notes[k].f;return}
+  app.notes[id]=app.notes[k];delete app.notes[k];dirty.delete(k);dirty.add(id);
+  if(app.cur==k)app.cur=store.cur=id;for(const h of hist)if(h.id==k)h.id=id;
+  if(was[k]!==undefined){was[id]=was[k];delete was[k]}
+}
+function ingest(txt){ // merge an incoming book into this one (no review: clashes are marked in the page like sync book's)
+  const items=parse(txt)||[];let n=0,bad=0;
+  for(const[id,t]of items){if(id=='@facts')mergeFacts(t);else if(id=='@gone')mergeGone(t)}
+  for(const[id,t]of items){
+    if(id[0]=='@'||!t.trim()||(gone[id]&&!lookup(id)))continue;
+    adopt(id,t);const p=plan(id,t);
+    if(p.kind=='same'){if(lookup(id))was[id]=t;continue}
+    apply(p,'merge');n++;if(p.kind=='conflict')bad++;
+  }
+  saveWas();app.save();refresh();head();return{n,bad};
+}
+async function ghGet(c){ // {sha,bytes} | null (no file yet) | 'same' (unchanged since last look)
+  const H={Authorization:'Bearer '+c.token,Accept:'application/vnd.github+json'},url=`https://api.github.com/repos/${c.repo}/contents/book.enc`;
+  if(store.getag)H['If-None-Match']=store.getag;
+  const r=await fetch(url,{headers:H,cache:'no-store'});
+  if(r.status==304)return'same';if(r.status==404)return null;
+  if(r.status==401||r.status==403)throw Error('GitHub refused the token');
+  if(!r.ok)throw Error('GitHub '+r.status);
+  const j=await r.json();store.getag=r.headers.get('ETag')||'';
+  const b=j.content||(await(await fetch(j.git_url,{headers:H})).json()).content;
+  return{sha:j.sha,bytes:u8(b.replace(/\s/g,''))};
+}
+async function ghPut(c,bytes,sha){ // -> new sha, or 'clash' if someone pushed first
+  const r=await fetch(`https://api.github.com/repos/${c.repo}/contents/book.enc`,{method:'PUT',headers:{Authorization:'Bearer '+c.token,Accept:'application/vnd.github+json','Content-Type':'application/json'},
+    body:JSON.stringify({message:'sync '+new Date().toISOString().slice(0,16),content:h8(bytes),...(sha?{sha}:{})})});
+  if(r.status==409||r.status==422)return'clash';
+  if(r.status==401||r.status==403||r.status==404)throw Error(`GitHub ${r.status}: check the repo name and the token's access`);
+  if(!r.ok)throw Error('GitHub '+r.status);
+  return(await r.json()).content.sha;
+}
+const ghMark=(st,msg)=>{const b=$('#bsync');b.dataset.s=st;b.title=msg};
+async function syncNow(loud){
+  const c=GH();if(!c)return;
+  if(ghBusy){ghAgain=1;return}
+  ghBusy=1;ghMark('busy','syncing…');let note='';
+  try{
+    for(let i=0;i<4;i++){
+      const g=await ghGet(c);let txt='';
+      if(g&&g!=='same'){
+        try{txt=await ghOpen(g.bytes,c.pass)}catch{throw Error('wrong sync passphrase')}
+        const r=ingest(txt);store.gsha=g.sha;store.gsalt=h8(g.bytes.slice(0,16));
+        if(r.bad)note=`${r.bad} page${r.bad>1?'s':''} had clashes, marked ⚠`;
+      }
+      const text=bundle(changed(1)),sum=await sha(text);
+      if(g&&(sum==store.gsum||text===txt)){store.gsum=sum;break} // nothing to send: the same as what's there
+      if(!store.gsalt)store.gsalt=h8(crypto.getRandomValues(new Uint8Array(16)));
+      const res=await ghPut(c,await ghSeal(text,u8(store.gsalt),c.pass),g===null?undefined:store.gsha);
+      if(res=='clash'){store.getag='';continue}
+      store.gsha=res;store.gsum=sum;store.getag='';
+      for(const k of changed(1))was[sid(k)]=app.notes[k].t;saveWas();break;
+    }
+    ghMark('ok','synced '+new Date().toLocaleTimeString().slice(0,5)+(note?' · '+note:''));if(loud)toast(note||'SYNCED');
+  }catch(e){ghMark('err',e.message);if(loud)toast('SYNC: '+e.message.toUpperCase())}
+  ghBusy=0;if(ghAgain){ghAgain=0;setTimeout(syncNow,500)}
+}
+const syncSoon=()=>{clearTimeout(ghTm);ghTm=setTimeout(syncNow,6000)};
+setInterval(()=>{if(ghOn&&!document.hidden)syncNow()},45000);
+function ghSetup(){
+  if(ghOn){if(confirm('GitHub sync is on. Turn it off on this device? Your notes stay as they are.')){delete store.gh;ghOn=0;ghMark('','');}return}
+  const repo=(prompt('Private GitHub repo to keep your encrypted book in, as owner/name. Make an empty private repo first.')||'').trim();
+  if(!/^[\w.-]+\/[\w.-]+$/.test(repo))return repo&&alert('That should look like owner/name.');
+  const token=(prompt("An access token for just that repo: github.com > Settings > Developer settings > Fine-grained tokens, Repository access: only that repo, Permissions: Contents = Read and write. Paste it here.")||'').trim();if(!token)return;
+  const pass=prompt('Sync passphrase. It encrypts your book before it leaves this device. Use the same one on every device. It cannot be recovered.');if(!pass)return;
+  if(prompt('Type the passphrase again to confirm.')!==pass)return alert("Those didn't match.");
+  for(const k of ['gsha','gsalt','gsum','getag'])delete store[k];
+  store.gh=JSON.stringify({repo,token,pass});ghOn=1;syncNow(1);
+}
+const syncBtn=()=>ghOn?syncNow(1):app.cmds['sync book']();
 const wide=()=>document.body.style.setProperty('--w',store.narrow?'44rem':'');wide();
 app.cmd('settings',()=>{ // colours, page width, notes folder, sync: one place
   const cs=getComputedStyle(root),th=J(store.theme,{}),d=document.createElement('div');d.id='pw';
   d.innerHTML='<form><p><b>settings</b></p>'+[['acc','accent'],['bg','background'],['fg','text']].map(([k,l])=>`<div class=row>${l}<input type=color data-k=${k} value="${cs.getPropertyValue('--'+k).trim()}"></div>`).join('')+
     `<div class=row>colours<button type=button data-a=reset>reset</button></div><div class=row>page width<button type=button data-a=w>${store.narrow?'narrow':'wide'}</button></div>`+
     (app.cmds.folder?'<div class=row>notes folder<button type=button data-a=folder>choose…</button></div>':'')+
-    '<div class=row>book<button type=button data-a=sync>sync…</button></div>'+
+    `<div class=row>github sync<button type=button data-a=gh>${ghOn?'on · turn off':'set up'}</button></div>`+
+    '<div class=row>book file<button type=button data-a=sync>sync…</button></div>'+
     `<div class=row>google calendar<button type=button data-a=gcal>${gids().length?gids().length+' set':'set up'}</button></div>`+
     '<div class=row>calendars<span><button type=button data-a=cfile>file…</button> <button type=button data-a=clink>link…</button></span></div>'+
     cals.map((c,i)=>`<div class=row><small>${esc(c.n)}${c.u?' · link':''}</small><button type=button data-a=crm data-i=${i}>remove</button></div>`).join('')+
@@ -1253,6 +1364,7 @@ app.cmd('settings',()=>{ // colours, page width, notes folder, sync: one place
     else if(a=='reset'){delete store.theme;location.reload()}
     else if(a=='folder'){d.remove();app.cmds.folder()}
     else if(a=='sync'){d.remove();app.cmds['sync book']()}
+    else if(a=='gh'){d.remove();ghSetup()}
     else if(a=='gcal'){
       const v=prompt("Google calendars to show: each calendar's address (your own is your Gmail address; others are under Settings > the calendar > Integrate calendar > Calendar ID), separated by commas. A pasted embed link also works. Blank clears.",gids().join(', '));if(v==null)return;
       const ids=v.includes('src=')?[...v.matchAll(/[?&;]src=([^&"'\s]+)/g)].map(x=>decodeURIComponent(x[1])):v.split(/[,\s]+/).filter(Boolean);
@@ -1360,6 +1472,8 @@ Just type. The first line is the title. Everything saves itself.
 
 **Looks:** open settings from the ⋯ menu to change the colours and the page width.
 
+**Sync between devices:** in settings, github sync keeps your whole book in a private GitHub repo you own, encrypted with a passphrase before it leaves the device (GitHub only ever sees scrambled data). Make an empty private repo, create a fine-grained token for just that repo with Contents read and write, and enter the repo, the token and a passphrase on each device (same passphrase everywhere). It syncs a few seconds after you stop typing, when you come back to the app, and every 45 seconds. Deleting a page deletes it on your other devices too, and deleted pages stay recoverable for 60 days under deleted pages in the > menu or by typing ! in the search box. The ⇄ button syncs now, and shows red if the last sync failed. The older sync book file route still works.
+
 **Calendars, players, voice:** in settings, add your Google calendars and the 📅 button (or Alt+C) opens a side panel with what's coming up, live; it needs you signed in to Google in this browser, or the calendars made public. Or add a .ics file (a snapshot you re-add to refresh) and each day lists its events above its mentions. Neither writes back. A Spotify, YouTube or Apple Music link on a line by itself becomes a player in the preview. On a phone the mic key on the key bar types what you say; Alt+V does the same on a computer.
 
 **Extend it:** make a note whose first line is a JS comment ending in .js, e.g. // hello.js, and write code below. It runs at startup with the app object (it asks before running new or changed code):
@@ -1384,7 +1498,7 @@ Open the page with #safe on the end if a plugin breaks it.
     if(!ok.includes(h)){if(!confirm(`Run plugin "${app.title(n)}"? It can read and change all your notes.\n\n${n.t.slice(0,300)}`))continue;store.ok=JSON.stringify([...ok,h])}
     try{new Function('app',n.t)(app)}catch(e){alert(app.title(n)+': '+e.message)}
   }
-  if(!dir&&!Object.keys(app.notes).length){create(WELCOME);cur().w=1}else{today();ed.focus({preventScroll:true});calFetch()} // first ever run shows the welcome note; after that you land on today
+  if(!dir&&!Object.keys(app.notes).length){create(WELCOME);cur().w=1}else{today();ed.focus({preventScroll:true});calFetch();ghOn&&syncNow()} // first ever run shows the welcome note; after that you land on today
 })();
 navigator.storage?.persist?.();
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js');
