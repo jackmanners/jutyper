@@ -3,6 +3,7 @@
 <meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>jutyper</title>
 <link rel=manifest href=manifest.json>
+<link rel=icon type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Crect width='8' height='8' rx='1.4' fill='%23161616'/%3E%3Cpath d='M2 2.4h4M2 4h4M2 5.6h2' stroke='%23fff' stroke-width='.7'/%3E%3C/svg%3E">
 <meta name=theme-color content="#fafaf7" media="(prefers-color-scheme:light)">
 <meta name=theme-color content="#121211" media="(prefers-color-scheme:dark)">
 <style>
@@ -98,8 +99,13 @@ html,body,#ed,#pv,#bk,#mg{touch-action:pan-y} /* we handle sideways swipes and p
 @media(max-width:640px){#mg .r{grid-template-columns:1fr}#mg pre.e{display:none}}
 #menu{position:fixed;z-index:9;min-width:9.5rem;background:var(--bg);border:1px solid var(--fg);animation:u .12s var(--ease);font-family:var(--mono)}
 #menu div{padding:.55rem .9rem;cursor:pointer;font-size:.85rem;border-bottom:1px solid var(--line)}#menu div:last-child{border:0}#menu div:hover{background:var(--hl);color:#111110}
-#fc{display:flex;flex-wrap:wrap;gap:.35rem .5rem;padding:.6rem 1.25rem;border-bottom:1px solid var(--line);font:.72rem var(--mono)}
-#fc span{cursor:pointer;background:var(--line);padding:.2rem .55rem;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}#fc b{font-weight:500;margin-right:.2rem}#fc span:hover{background:var(--hi)}
+#fc{padding:.4rem 1.25rem;border-bottom:1px solid var(--line);font:.72rem var(--mono);color:var(--dim);cursor:pointer}#fc:hover{color:var(--fg)}
+#ip{position:fixed;z-index:6;top:0;right:0;bottom:0;width:min(20rem,90vw);padding:1rem;background:var(--bg);border-left:1px solid var(--fg);overflow:auto;font:.74rem/1.4 var(--mono);animation:f .15s}
+#ip input{width:100%;box-sizing:border-box;padding:.5rem .6rem;border:1px solid var(--fg);background:none;color:inherit;font:inherit;outline:0;margin-bottom:.7rem}
+#ip .tb{color:var(--dim);margin-bottom:.5rem}#ip .tb u{cursor:pointer;text-decoration:none;margin-right:1rem;padding-bottom:.1rem}#ip .tb u.on{color:var(--fg);border-bottom:2px solid var(--hl)}
+#ip .r{padding:.4rem .3rem;border-bottom:1px solid var(--line);cursor:pointer}#ip .r:hover{background:var(--hi)}#ip .r b{display:block;font-weight:500}#ip .r small{color:var(--dim);word-break:break-all;font-size:inherit}
+#ip .g{color:var(--dim);margin:.9rem 0 .1rem;letter-spacing:.1em;text-transform:uppercase;font-size:.62rem}
+#bk .sel{outline:2px solid var(--hl);outline-offset:3px}
 #hl .chip{background:var(--line)}#hl .chip.in{animation:fl 1.1s var(--ease)}#hl .sec{color:transparent;background:var(--dim)}
 @keyframes fl{from{background:var(--hl);opacity:.25}}
 #pv a.ch{background:var(--line);font:.85em var(--mono);padding:.1em .45em}
@@ -129,10 +135,11 @@ html,body,#ed,#pv,#bk,#mg{touch-action:pan-y} /* we handle sideways swipes and p
 <div id=bar><span id=t></span><span id=acts><span id=pg hidden><span id=pp>‹</span> <span id=pn>›</span></span><span id=goto hidden>open ↗</span><span id=tb hidden title=sections>≡</span><span id=more>⋯</span></span></div>
 <div id=toc hidden></div>
 <div id=fc hidden></div>
+<div id=ip hidden><input id=ipq placeholder="Find info…" autocomplete=off><div class=tb><u data-a=0>this page</u><u data-a=1>everything</u></div><div id=il></div></div>
 <div id=bl hidden></div>
 <div id=wrap><div id=hl></div><textarea id=ed spellcheck=false placeholder="Start writing…"></textarea></div>
 <div id=pv></div>
-<div id=pal hidden><div id=box><input id=q placeholder="Find or create…   @ notebooks   &gt; commands" autocomplete=off><ul id=list></ul></div></div>
+<div id=pal hidden><div id=box><input id=q placeholder="Find or create…   @ notebooks   &gt; commands   $ info" autocomplete=off><ul id=list></ul></div></div>
 <div id=kb hidden><span data-k="[[">[[ ]]</span><span data-k="::">::</span><span data-k="||">||</span><span data-k=">>">&gt;&gt;</span><span data-k="@">@</span><span data-k="#">#</span><span data-k="-">-</span></div>
 <div id=ac hidden></div><div id=ut hidden></div>
 <div id=menu hidden></div>
@@ -205,9 +212,9 @@ function fm(t){
   }
   return{d,e};
 }
-const tagsOf=n=>(fm(n.t)?.d.tags||[]).map(x=>x.replace(/^#/,'').toLowerCase());
+const tagsOf=n=>[...(fm(n.t)?.d.tags||[]),...(meta(app.title(n).toLowerCase()).tag||[])].map(x=>x.replace(/^#/,'').toLowerCase());
 const has=(n,q)=>n.t.toLowerCase().includes(q)||q[0]=='#'&&tagsOf(n).some(x=>('#'+x).startsWith(q));
-const aka=n=>{const d=fm(n.t)?.d||{};return[app.title(n),base(n),...(d.aliases||[]),...(d.alias||[])].filter(Boolean).map(x=>x.toLowerCase())};
+const aka=n=>{const d=fm(n.t)?.d||{};return[app.title(n),base(n),...(d.aliases||[]),...(d.alias||[]),...(meta(app.title(n).toLowerCase()).alias||[])].filter(Boolean).map(x=>x.toLowerCase())};
 function go(target,heading){ // follow [[target#heading]]: open the note (matching title, filename or an alias), or create it
   const w=target.trim().toLowerCase(),id=Object.keys(app.notes).find(i=>aka(app.notes[i]).includes(w));
   id?open(id):create(`# ${target.trim()}\n\n`);
@@ -288,16 +295,20 @@ function book(lv,ym){
           (mm?`<b>${mm[2]}</b><em>${wd(t)}</em>`:`<b class=s>${esc(t)}</b>`)+`<p>${esc(peek(n))}</p><i>${words(n)} w</i></div>`;
       }).join('')||'<small>nothing written yet</small>')+'</div>';
   }
-  (BK.querySelector('.cur')||BK.querySelector('.spine:last-child,.pg:last-child'))?.scrollIntoView({inline:'center',block:'nearest'});
+  const s0=BK.querySelector('.cur')||BK.querySelector('.spine:last-child,.pg:last-child');s0?.classList.add('sel');s0?.scrollIntoView({inline:'center',block:'nearest'});
 }
 BK.addEventListener('wheel',e=>{const s=e.target.closest('.shelf,.pages');if(s&&!e.ctrlKey&&Math.abs(e.deltaY)>Math.abs(e.deltaX))s.scrollLeft+=e.deltaY},{passive:true});
+const pick=c=>{if(c.dataset.m)return book(1,c.dataset.m);BK.hidden=1;open(c.dataset.i)};
 BK.onclick=e=>{
   if(e.target.closest('[data-up]'))return book(2);
   const c=e.target.closest('.spine,.pg');
-  if(!c)return;
-  if(c.dataset.m)return book(1,c.dataset.m);
-  BK.hidden=1;open(c.dataset.i);
+  if(c)pick(c);
 };
+function bkKey(d){ // keyboard in the book views: d = -1/+1 moves along the shelf or pages, 0 opens the highlighted one
+  const it=[...BK.querySelectorAll('.spine,.pg')],i=it.findIndex(x=>x.classList.contains('sel'));if(!it.length)return;
+  if(!d)return pick(it[Math.max(i,0)]);
+  it[i]?.classList.remove('sel');const n=it[Math.min(it.length-1,Math.max(0,i+d))];n.classList.add('sel');n.scrollIntoView({inline:'center',block:'nearest'});
+}
 function zoom(out){
   if(out){if(BK.hidden)book(1,DT.exec(app.title(cur()))?.[1]||day.slice(0,7));else if(bk.lv==1)book(2)}
   else if(!BK.hidden){if(bk.lv==2)book(1,bk.ym||day.slice(0,7));else BK.hidden=1}
@@ -348,8 +359,22 @@ function reindex(){ // a page's text plus its plain facts (labels of secrets too
   }
 }
 // query: words (all must match, each as a prefix), "exact phrases", #tags. Ranked by hits, title matches, pins, recency.
+function spanOf(n){ // a page's own date or from/to (info labels), as [from,to] days, or null
+  const m=meta(app.title(n).toLowerCase()),a=when(m.from?.[0]??m.date?.[0]??'')||null,b=when(m.to?.[0]??'')||a;return a&&[a,b<a?a:b];
+}
+const overlap=(n,r)=>{const t=app.title(n),d=DT.test(t)?[t,t]:spanOf(n);return!!d&&d[0]<=r[1]&&d[1]>=r[0]};
+function filt(fl){ // in:Page (that page and what mentions it)  on:2026-12 / on:last-week  has:link|info|secret|task|done  tag:work
+  const ps=[];
+  if('in'in fl){const hubs=Object.keys(app.notes).filter(k=>aka(app.notes[k]).some(a=>a.startsWith(fl.in))),S=new Set(hubs);for(const h of hubs)for(const x of backs(h))S.add(x.id);ps.push((id)=>S.has(id))}
+  if('on'in fl){const r=span(fl.on.replace(/[-_](?=[a-z])/g,' '));ps.push((id,n)=>!!r&&overlap(n,r))}
+  if('has'in fl)ps.push((id,n)=>{const v=fl.has,t=n.t,pg=app.title(n).toLowerCase(),fs=()=>Object.values(facts).filter(f=>f.pg==pg);
+    return v=='link'?t.includes('[['):v=='info'||v=='fact'?fs().length>0:v=='secret'?fs().some(f=>f.s):v=='task'||v=='todo'?/\[ \]/.test(t):v=='done'?/\[x\]/i.test(t):false});
+  if('tag'in fl)ps.push((id,n)=>tagsOf(n).includes(fl.tag.replace(/^#/,'')));
+  return(id)=>ps.every(p=>p(id,app.notes[id]));
+}
 function search(q){
   reindex();
+  const fl={};q=q.replace(/\b(in|on|has|tag):("[^"]*"|\S*)/gi,(_,k,v)=>(fl[k.toLowerCase()]=v.replace(/"/g,'').toLowerCase(),''));const keep=filt(fl);
   const ph=[],ts=q.replace(/"([^"]+)"/g,(_,p)=>(ph.push(p),'')).split(/\s+/).filter(Boolean);
   const ws=ts.filter(t=>t[0]!='#').flatMap(words),need=[...ts.filter(t=>t[0]=='#'),...ph].map(x=>x.toLowerCase());
   let hit=null;
@@ -359,7 +384,7 @@ function search(q){
     hit=hit?new Map([...hit].filter(([id])=>m.has(id)).map(([id,s])=>[id,s+m.get(id)])):m;
   }
   const needles=[...ws,...need];
-  return(hit?[...hit.keys()]:Object.keys(app.notes)).filter(id=>need.every(x=>has(app.notes[id],x))).map(id=>{
+  return(hit?[...hit.keys()]:Object.keys(app.notes)).filter(id=>need.every(x=>has(app.notes[id],x))&&keep(id)).map(id=>{
     const n=app.notes[id],ti=app.title(n),tl=ti.toLowerCase(),ls=noMarks(n.t).split('\n');
     let ln=-1,s='';
     if(needles.length){
@@ -431,7 +456,12 @@ $('#goto').onclick=e=>{e.stopPropagation();follow(linkAt(ed.selectionStart))};
 // ponytail: passphrase-derived key per secret (PBKDF2 600k + AES-GCM; fine for a handful of reveals, no bulk decrypt); no recovery if the
 // passphrase is lost; deleting a fact doesn't travel in sync; facts live in localStorage even in folder mode (they travel in the book file).
 const facts=J(store.facts,{}); // id -> {pg,l,m,v,h?} plain  |  {pg,l,m,s:1,x,iv,c} secret (salt, iv, ciphertext in base64)
-const saveFacts=()=>store.facts=JSON.stringify(facts);
+let mc;const saveFacts=()=>{mc=null;store.facts=JSON.stringify(facts)};
+const META={alias:'alias',aliases:'alias',tag:'tag',tags:'tag',date:'date',from:'from',to:'to'};
+const meta=pg=>{ // info labelled alias / tag / date / from / to is metadata about its page: {alias:[],tag:[],date:[],from:[],to:[]}
+  if(!mc){mc={};for(const f of Object.values(facts)){const k=META[f.l.toLowerCase()];if(k&&!f.s)((mc[f.pg]??={})[k]??=[]).push(...f.v.split(',').map(x=>x.trim().replace(/^#/,'')).filter(Boolean))}}
+  return mc[pg]||{};
+};
 const fresh=new Set(); // chips that just landed (they flash once)
 const SEC=/\|\|\s*([^|:\n]+?)\s*[:|]\s*(.+?)\s*\|\|/,SECG=new RegExp(SEC.source,'g');
 const mask=t=>t.includes('||')?t.split('\n').map(l=>(l.split('||').length-1)%2?l.slice(0,l.lastIndexOf('||')):l).join('\n'):t; // a secret still being typed never reaches storage
@@ -475,15 +505,28 @@ function plain(){ // every  label:: value  outside code and frontmatter (the lin
     return o+l;
   });
   if(!ch)return;
-  ed.value=out.join('\n');const p=out.slice(0,cl).join('\n').length+(cl?1:0)+Math.min(col,out[cl].length);ed.setSelectionRange(p,p);sync();offer('saved as details',sn);
+  ed.value=out.join('\n');const p=out.slice(0,cl).join('\n').length+(cl?1:0)+Math.min(col,out[cl].length);ed.setSelectionRange(p,p);sync();offer('saved as info',sn);
 }
-function strip(){ // the page's own facts, above the text
-  const n=cur(),ks=[app.title(n).toLowerCase(),base(n)?.toLowerCase()],fc=$('#fc');
-  const h=Object.entries(facts).filter(([,f])=>ks.includes(f.pg)).sort((a,b)=>!!a[1].s-!!b[1].s||a[1].l.localeCompare(b[1].l))
-    .map(([k,f])=>`<span data-f="${k}"><b>${esc(f.l)}</b>${f.s?'🔒':esc(f.v.length>28?f.v.slice(0,27)+'…':f.v)}</span>`).join('');
-  if(fc.dataset.h!==h)fc.dataset.h=fc.innerHTML=h;fc.hidden=!h;
+let ipAll=0;
+const mine=()=>{const n=cur(),ks=[app.title(n).toLowerCase(),base(n)?.toLowerCase()];return Object.entries(facts).filter(([,f])=>ks.includes(f.pg))};
+function strip(){ // one quiet line above the text: how much info this page holds. Tap it for the panel.
+  const c=mine().length,fc=$('#fc'),h=c?`info · ${c}`:'';
+  if(fc.dataset.h!==h)fc.dataset.h=fc.textContent=h;fc.hidden=!h;
+  if(!$('#ip').hidden)ipDraw();
 }
-$('#fc').onclick=e=>{const k=e.target.closest('[data-f]')?.dataset.f;k&&showFact(k)};
+function ipDraw(){ // right-hand panel: this page's info, or all of it (secrets show their label only), filtered as you type
+  const q=$('#ipq').value.trim().toLowerCase();let last;
+  for(const u of $('#ip').querySelectorAll('.tb u'))u.classList.toggle('on',+u.dataset.a==ipAll);
+  $('#il').innerHTML=(ipAll?Object.entries(facts):mine()).filter(([,f])=>!q||(f.l+' '+f.pg+' '+(f.s?'':f.v)).toLowerCase().includes(q))
+    .sort((a,b)=>ipAll?(a[1].pg||'~').localeCompare(b[1].pg||'~')||a[1].l.localeCompare(b[1].l):!!a[1].s-!!b[1].s||a[1].l.localeCompare(b[1].l))
+    .map(([k,f])=>{const g=ipAll&&f.pg!==last?`<div class=g>${esc(f.pg||'unfiled')}</div>`:'';last=f.pg;
+      return g+`<div class=r data-f="${k}"><b>${esc(f.l)}</b><small>${f.s?'🔒 secret':esc(f.v)}</small></div>`}).join('')||'<small>nothing here</small>';
+}
+function ipOpen(){$('#ip').hidden=0;ipDraw();if(matchMedia('(hover:hover)').matches)$('#ipq').focus()}
+$('#fc').onclick=()=>{ipAll=0;ipOpen()};
+$('#ipq').oninput=ipDraw;
+$('#ip').onclick=e=>{const k=e.target.closest('[data-f]')?.dataset.f,t=e.target.closest('.tb u');if(k)showFact(k);else if(t){ipAll=+t.dataset.a;ipDraw()}};
+addEventListener('pointerdown',e=>{if(!$('#ip').hidden&&!e.target.closest('#ip,#fc,#pw'))$('#ip').hidden=1});
 
 // ---- vault: secrets are sealed with a key made from your passphrase, which is kept in memory only (5 idle minutes, then it forgets).
 let pw,pwT,ul,busy,declined=0;
@@ -556,7 +599,7 @@ async function showFact(id){
   d.onkeydown=e=>e.key=='Escape'&&d.remove();
   document.body.append(d);d.querySelector('button').focus();
 }
-app.cmd('details',()=>{pal();I.value='$';list()});
+app.cmd('info',()=>{ipAll=1;ipOpen()});
 
 // ---- sections: a heading and everything under it is a section of the page. Linkable ([[Page#Section]]), listed in the contents
 // panel (top-level headings are the sections, deeper ones nest in them), filed into with  >> [[Page#Section]],  embedded with  ![[Page#Section]].
@@ -870,7 +913,7 @@ function pal(){P.hidden=0;I.value='';I.focus();list()}
 function list(){
   const q=I.value.trim().toLowerCase();
   if(q[0]=='>')rows=Object.keys(app.cmds).filter(k=>k.includes(q.slice(1).trim())).map(k=>({l:k,go:app.cmds[k]}));
-  else if(q[0]=='$'){ // details: every fact, newest first; pick one to see it
+  else if(q[0]=='$'){ // info: every fact, newest first; pick one to see it
     const a=q.slice(1).trim();
     rows=Object.entries(facts).filter(([,f])=>(f.l+' '+f.pg+' '+(f.s?'':f.v)).toLowerCase().includes(a)).sort((x,y)=>y[1].m-x[1].m)
       .map(([id,f])=>({l:f.l+(f.s?' 🔒':''),s:(f.pg||'unfiled')+(f.s?'':' · '+f.v),go:()=>showFact(id)}));
@@ -890,11 +933,12 @@ function list(){
     const sp=q&&span(q);
     if(sp){ // the days it names come first; a single day that has no page yet can be opened (and written) anyway
       const ds=dated().filter(x=>x[1][0]>=sp[0]&&x[1][0]<=sp[1]).reverse(),pre=ds.slice(0,7).map(([id,m])=>({l:`${m[0]} ${wd(m[0])}`,s:skim(app.notes[id]),id,go:()=>app.open(id)}));
+      for(const[id,n]of Object.entries(app.notes))if(!DT.test(app.title(n))&&spanOf(n)&&overlap(n,sp))pre.push({l:app.title(n),s:spanOf(n).join(' → '),id,go:()=>app.open(id)});
       if(ds.length>7)pre.push({l:`${ds.length-7} more days · open the notebook`,stay:1,go:()=>{I.value='@'+sp[0].slice(0,7);list()}});
       if(sp[0]==sp[1]&&!ds.length)pre.push({l:`${sp[0]} ${wd(sp[0])} · no page yet, open it`,go:()=>go(sp[0])});
       rows=[...pre,...rows];
     }
-    if(q&&!sp&&!rows.some(r=>r.l.toLowerCase()==q))rows.push({l:'+ '+I.value.trim(),go:()=>app.create(`# ${I.value.trim()}\n\n`)});
+    if(q&&!sp&&!/\b(in|on|has|tag):/.test(q)&&!rows.some(r=>r.l.toLowerCase()==q))rows.push({l:'+ '+I.value.trim(),go:()=>app.create(`# ${I.value.trim()}\n\n`)});
   }
   sel=0;draw();
 }
@@ -915,11 +959,12 @@ addEventListener('keydown',e=>{
   const m=e.ctrlKey||e.metaKey;
   if(m&&e.key=='k'){e.preventDefault();pal()}
   else if(e.altKey&&(e.key=='ArrowLeft'||e.key=='ArrowRight')){e.preventDefault();turn(e.key=='ArrowLeft'?-1:1,e.shiftKey)}
-  else if(e.altKey&&e.key=='ArrowDown'){e.preventDefault();BK.hidden=1;today()} // home
-  else if(e.altKey&&e.key=='ArrowUp'){e.preventDefault();BK.hidden?zoom(1):0} // up to the month's notebook, again for the shelf
+  else if(!BK.hidden&&P.hidden&&(e.altKey&&/^Arrow(Left|Right|Down)$/.test(e.key)||e.key=='Enter')){e.preventDefault();bkKey(e.key=='ArrowLeft'?-1:e.key=='ArrowRight'?1:0)} // inside the book: along, or open
+  else if(e.altKey&&e.key=='ArrowDown'){e.preventDefault();today()} // home
+  else if(e.altKey&&e.key=='ArrowUp'){e.preventDefault();zoom(1)} // up to the month's notebook, again for the shelf
   else if(m&&e.key=='b'){e.preventDefault();BK.hidden?zoom(1):zoom(0)}
   else if(m&&e.key=='e'){e.preventDefault();app.cmds.preview()}
-  else if(e.key=='Escape'){if(!BK.hidden)BK.hidden=1;else if(!P.hidden||!M.hidden)P.hidden=M.hidden=1;else if(app.prev)view(0)}
+  else if(e.key=='Escape'){if(!BK.hidden)BK.hidden=1;else if(!$('#ip').hidden)$('#ip').hidden=1;else if(!P.hidden||!M.hidden)P.hidden=M.hidden=1;else if(app.prev)view(0)}
 });
 
 // ---- commands (plugins add more via app.cmd)
@@ -1044,7 +1089,7 @@ app.cmd('sync book',()=>{ // pick the other device's book to merge in (you revie
     }
     const todo=ps.filter(p=>p.kind!='same');
     for(const p of ps)if(p.kind=='same'&&lookup(p.id))was[p.id]=p.t; // identical: just record the exchange
-    if(!todo.length){saveWas();head();return alert(nf?`${nf} details merged. Notes already in sync.`:'Already in sync.')}
+    if(!todo.length){saveWas();head();return alert(nf?`${nf} info items merged. Notes already in sync.`:'Already in sync.')}
     const how=await review(todo);
     if(how)todo.forEach((p,i)=>apply(p,how[i]));
     saveWas();app.save();refresh();head();
@@ -1141,7 +1186,7 @@ Just type. The first line is the title. Everything saves itself.
 
 **Moving notes between devices:** notes live in this browser. Run sync book from the menu (the three dots). Pick the other device's book file to merge it in, or cancel the picker to just send yours. Either way you end up sending your whole book as one .txt file (named with its page count): share it to OneDrive, email, anything. Merging shows a side-by-side review of every page that would change (left is what you have, right is what you'd end up with), and you can merge, keep yours, take theirs or skip each one. Edits are merged line by line against what the two devices last shared; true clashes are marked with <<<<<<< inside the page. Deletes don't travel.
 
-**Details and secrets:** write a detail on a line with a [[link]], like email:: sam@acme.com, and it files itself onto that page as a small chip (the page shows its details at the top; run details to list them all). Wrap a secret in double bars, like ||work gmail: hunter2||, and it is encrypted with a passphrase that is only ever kept in memory. Details travel in sync book; secrets stay encrypted. There is no way to recover a forgotten passphrase. Typing a label and :: and a space on a line with a [[link]] drops in the value you already have for it, as plain text you can edit. On a phone a key bar above the keyboard has the symbols that are awkward to type: links, ::, double bars, >>, heading level and list dash.
+**Info and secrets:** write a piece of info on a line with a [[link]], like email:: sam@acme.com, and it files itself onto that page as a small chip in your text (the page shows 'info · 3' above the text; tap it for a side panel of that page's info, or run info to browse everything, secrets included). Some labels are metadata: alias:: Bob lets [[Bob]] find this page, tag:: work makes it findable as tag:work, and date:: dec 20 (or from:: dec 20; to:: dec 28) puts the page into date searches. Wrap a secret in double bars, like ||work gmail: hunter2||, and it is encrypted with a passphrase that is only ever kept in memory. Info travels in sync book; secrets stay encrypted. There is no way to recover a forgotten passphrase. Typing a label and :: and a space on a line with a [[link]] drops in the value you already have for it, as plain text you can edit. On a phone a key bar above the keyboard has the symbols that are awkward to type: links, ::, double bars, >>, heading level and list dash.
 
 **Sections:** each heading is a section. The contents list (right side on a wide screen, the three-line button on a phone) jumps between them, and [[Page#Section]] links straight to one. End a paragraph with >> [[Page#Section]] and it moves there, leaving a pointer behind. A line that is just ![[Page#Section]] shows that section live in the preview.
 
