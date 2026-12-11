@@ -981,9 +981,9 @@ addEventListener('keydown',e=>{
   const m=e.ctrlKey||e.metaKey;
   if(m&&e.key=='k'){e.preventDefault();pal()}
   else if(m&&e.altKey&&(e.key=='ArrowLeft'||e.key=='ArrowRight')){e.preventDefault();hgo(e.key=='ArrowLeft'?-1:1)}
-  else if(m&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()=='n'){e.preventDefault();app.cmds.new()} // browsers keep Ctrl+N in a normal tab; works in the installed app
-  else if(m&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()=='m'){e.preventDefault();rm(app.cur)}
-  else if(m&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()=='i'){e.preventDefault();ipToggle()}
+  else if(e.altKey&&!m&&!e.shiftKey&&e.code=='KeyN'){e.preventDefault();app.cmds.new()}
+  else if(e.altKey&&!m&&!e.shiftKey&&e.code=='KeyM'){e.preventDefault();rm(app.cur)}
+  else if(e.altKey&&!m&&!e.shiftKey&&e.code=='KeyI'){e.preventDefault();ipToggle()}
   else if(!BK.hidden&&P.hidden&&(e.altKey&&/^Arrow(Left|Right|Down)$/.test(e.key)||e.key=='Enter')){e.preventDefault();bkKey(e.key=='ArrowLeft'?-1:e.key=='ArrowRight'?1:0)} // inside the book: along, or open
   else if(e.altKey&&(e.key=='ArrowLeft'||e.key=='ArrowRight')){e.preventDefault();turn(e.key=='ArrowLeft'?-1:1,e.shiftKey)}
   else if(e.altKey&&e.key=='ArrowDown'){e.preventDefault();today()} // home
@@ -1208,7 +1208,7 @@ Just type. The first line is the title. Everything saves itself.
 - **Tap the title** (or Ctrl+K) to jump between notes or create one
 - Type > in that box to run commands
 - Right-click / long-press the title or a note for a menu
-- Ctrl+E previews; tap the preview to go back to editing. Ctrl+N new page, Ctrl+M delete (asks first), Ctrl+I info, Ctrl+Alt+←/→ back and forward, Alt+←/→ previous and next day, Alt+↓ today, Alt+↑ the notebook
+- Ctrl+E previews; tap the preview to go back to editing. Alt+N new page, Alt+M delete (asks first), Alt+I info, Ctrl+Alt+←/→ back and forward, Alt+←/→ previous and next day, Alt+↓ today, Alt+↑ the notebook
 - Link notes with double square brackets, like [[Welcome]]. Add |alias or #Heading inside them. Ctrl+click a link (or tap the open button) to follow it
 - A --- block at the top is frontmatter: aliases and tags there are understood. Type #tag in the switcher to find notes by tag
 - Checkboxes toggle in preview
