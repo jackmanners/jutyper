@@ -105,7 +105,7 @@ html,body,#ed,#pv,#bk,#mg{touch-action:pan-y} /* we handle sideways swipes and p
 #ip .tb{color:var(--dim);margin-bottom:.5rem}#ip .tb u{cursor:pointer;text-decoration:none;margin-right:1rem;padding-bottom:.1rem}#ip .tb u.on{color:var(--fg);border-bottom:2px solid var(--hl)}
 #ip .r{padding:.4rem .3rem;border-bottom:1px solid var(--line);cursor:pointer}#ip .r:hover{background:var(--hi)}#ip .r b{display:block;font-weight:500}#ip .r small{color:var(--dim);word-break:break-all;font-size:inherit}
 #ip .g{color:var(--dim);margin:.9rem 0 .1rem;letter-spacing:.1em;text-transform:uppercase;font-size:.62rem}
-#bk .sel{outline:2px solid var(--hl);outline-offset:3px}
+#bk .sel{outline:2px solid var(--hl);outline-offset:-2px}
 #hl .chip{background:var(--line)}#hl .chip.in{animation:fl 1.1s var(--ease)}#hl .sec{color:transparent;background:var(--dim)}
 @keyframes fl{from{background:var(--hl);opacity:.25}}
 #pv a.ch{background:var(--line);font:.85em var(--mono);padding:.1em .45em}
@@ -958,8 +958,8 @@ ctx(L,(e,x,y)=>{
 addEventListener('keydown',e=>{
   const m=e.ctrlKey||e.metaKey;
   if(m&&e.key=='k'){e.preventDefault();pal()}
-  else if(e.altKey&&(e.key=='ArrowLeft'||e.key=='ArrowRight')){e.preventDefault();turn(e.key=='ArrowLeft'?-1:1,e.shiftKey)}
   else if(!BK.hidden&&P.hidden&&(e.altKey&&/^Arrow(Left|Right|Down)$/.test(e.key)||e.key=='Enter')){e.preventDefault();bkKey(e.key=='ArrowLeft'?-1:e.key=='ArrowRight'?1:0)} // inside the book: along, or open
+  else if(e.altKey&&(e.key=='ArrowLeft'||e.key=='ArrowRight')){e.preventDefault();turn(e.key=='ArrowLeft'?-1:1,e.shiftKey)}
   else if(e.altKey&&e.key=='ArrowDown'){e.preventDefault();today()} // home
   else if(e.altKey&&e.key=='ArrowUp'){e.preventDefault();zoom(1)} // up to the month's notebook, again for the shelf
   else if(m&&e.key=='b'){e.preventDefault();BK.hidden?zoom(1):zoom(0)}
