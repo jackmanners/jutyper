@@ -809,19 +809,21 @@ ed.addEventListener('click',acUpdate);
 ed.addEventListener('blur',acHide);
 
 // ---- notes
-const hist=J(store.hist,[]);let hp=hist.length-1,hrep=0,hnav=0; // pages you've been on, kept across reloads (last 200); turning to the next/previous day replaces the entry instead of adding one
+const hist=J(store.hist,[]);let hp=hist.length-1,hrep=0,hnav=0; // pages you've been on, kept across reloads (last 60); turning to the next/previous day replaces the entry instead of adding one
 const live=h=>app.notes[h.id]||DT.test(h.t); // a blank day that was dropped when you left it can be opened again by its date
-function hpush(id){
+function hpush(id){ // every page you land on is a step; a run of day flips keeps at most its last 20, unless you wrote in one (that one stays, and a later run starts fresh)
   if(hnav||hist[hp]?.id===id)return;
-  const h={id,t:app.title(app.notes[id])};
-  if(hrep&&hp>=0)hist[hp]=h;else{hist.length=hp+1;hist.push(h);if(hist.length>200)hist.shift();hp=hist.length-1}
-  store.hist=JSON.stringify(hist);
+  const h={id,t:app.title(app.notes[id])};if(hrep)h.f=1;
+  hist.length=hp+1;hist.push(h);
+  if(h.f){let k=hist.length;while(k>0&&hist[k-1].f)k--;if(hist.length-k>20)hist.splice(k,1)}
+  if(hist.length>60)hist.shift();
+  hp=hist.length-1;store.hist=JSON.stringify(hist);
 }
 function hgo(d){
   let i=hp+d;while(i>=0&&i<hist.length&&!live(hist[i]))i+=d;
   if(i<0||i>=hist.length)return;
   const h=hist[i];hp=i;hnav=1;try{BK.hidden=1;app.notes[h.id]?open(h.id):go(h.t)}finally{hnav=0}
-  hist[hp]={id:app.cur,t:app.title(cur())};store.hist=JSON.stringify(hist);head();
+  hist[hp]={...h,id:app.cur,t:app.title(cur())};store.hist=JSON.stringify(hist);head();
 }
 function open(id){
   const o=cur();if(o)plain();
@@ -853,7 +855,7 @@ function heading(n){ // big serif date (or title) above the page
 }
 function head(){$('#t').innerHTML=heading(cur());document.title=label(cur());$('#pg').hidden=!DT.test(app.title(cur()));paint();upd();strip();toc();mentions();$('#bpin').textContent=cur().p?'★':'☆';$('#hb').classList.toggle('off',hp<1);$('#hf').classList.toggle('off',hp>=hist.length-1)}
 let tm;
-function sync(){const n=cur();n.t=mask(ed.value);n.m=Date.now();dirty.add(app.cur);head();clearTimeout(tm);tm=setTimeout(app.save,300)}
+function sync(){const n=cur();if(hist[hp]?.f)delete hist[hp].f;n.t=mask(ed.value);n.m=Date.now();dirty.add(app.cur);head();clearTimeout(tm);tm=setTimeout(app.save,300)}
 let pt;
 ed.oninput=e=>{if(busy)return;SEC.test(ed.value)?secrets():sync();if(e.data==' ')fill();if(e.data==' '||e.inputType=='insertLineBreak')dates();acUpdate();clearTimeout(pt);pt=setTimeout(()=>plain(),1500)};
 function fill(){ // "email:: " on a line whose page already has that detail: drop the value in as plain text, ready to edit
