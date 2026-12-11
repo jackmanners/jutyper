@@ -22,7 +22,7 @@ body{--w:44rem;display:flex;flex-direction:column;max-width:var(--w);margin:auto
 #acts{display:flex;gap:1.1rem;align-items:center;padding-bottom:.3rem}
 #acts span{padding:.4rem .5rem;margin:-.4rem -.5rem}
 #acts span:hover{color:var(--fg)}
-#acts .wd{color:var(--dim);font-size:.95rem}#acts #binfo,#acts #bsync{opacity:.55}#acts .wd:hover{opacity:1}
+#acts .wd{color:var(--dim);font-size:.95rem}#acts #bsync{opacity:.55}#acts #hb,#acts #hf{color:var(--dim)}#acts .off{opacity:.25;pointer-events:none}#acts .wd:hover{opacity:1}
 @media(max-width:640px){#acts .wd{display:none}}
 #pw .row{display:flex;justify-content:space-between;align-items:center;gap:1rem}#pw input[type=color]{width:2rem;height:1.4rem;padding:0;border:0;background:none;cursor:pointer}#pw .row button{margin:0}
 #pv{flex:1;margin:0;padding:1rem 1.25rem 40vh;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
@@ -135,7 +135,7 @@ html,body,#ed,#pv,#bk,#mg{touch-action:pan-y} /* we handle sideways swipes and p
 #menu div:has(input){display:flex;justify-content:space-between;align-items:center;gap:1.5rem}
 #menu input[type=color]{width:2rem;height:1.4rem;border:0;padding:0;background:none;cursor:pointer}
 </style>
-<div id=bar><span id=t></span><span id=acts><span id=pg hidden><span id=pp>‹</span> <span id=pn>›</span></span><span id=goto hidden>open ↗</span><span id=tb hidden title=sections>≡</span><span class=wd id=binfo title=info>ⓘ</span><span class=wd id=bsync title="sync book">⇄</span><span class=wd id=bnew title="new page">+</span><span class=wd id=bpin title=pin>☆</span><span class=wd id=bdel title=delete>🗑</span><span id=more>⋯</span></span></div>
+<div id=bar><span id=t></span><span id=acts><span id=pg hidden><span id=pp>‹</span> <span id=pn>›</span></span><span id=goto hidden>open ↗</span><span id=tb hidden title=sections>≡</span><span id=hb class=off title="back (Ctrl+Alt+←)">↶</span><span id=hf class=off title="forward (Ctrl+Alt+→)">↷</span><span class=wd id=bsync title="sync book">⇄</span><span class=wd id=bnew title="new page">+</span><span class=wd id=bpin title=pin>☆</span><span id=more>⋯</span></span></div>
 <div id=toc hidden></div>
 <div id=fc hidden></div>
 <div id=ip hidden><input id=ipq placeholder="Find info…" autocomplete=off><div class=tb><u data-a=0>this page</u><u data-a=1>everything</u></div><div id=il></div></div>
@@ -260,7 +260,7 @@ function toast(t){const e=$('#ts');e.textContent=t;e.hidden=0;clearTimeout(e.t);
 function turn(d,month){ // d: +1 next, -1 previous
   const t=target(d,month),kb=document.activeElement==ed;
   flip(d,()=>{
-    go(t);
+    hrep=1;go(t);hrep=0;
     if(!kb)ed.blur(); // don't pop the phone keyboard just for turning a page
     if(month)toast(t.slice(0,7));
   });
@@ -809,10 +809,20 @@ ed.addEventListener('click',acUpdate);
 ed.addEventListener('blur',acHide);
 
 // ---- notes
+const hist=[];let hp=-1,hrep=0,hnav=0; // pages you've been on; turning to the next/previous day replaces the entry instead of adding one
+function hpush(id){
+  if(hnav||hist[hp]===id)return;
+  if(hrep&&hp>=0)hist[hp]=id;else{hist.length=hp+1;hist.push(id);if(hist.length>100)hist.shift();hp=hist.length-1}
+}
+function hgo(d){
+  let i=hp+d;while(i>=0&&i<hist.length&&!app.notes[hist[i]])i+=d;
+  if(i<0||i>=hist.length)return;
+  hp=i;hnav=1;try{BK.hidden=1;open(hist[i])}finally{hnav=0}
+}
 function open(id){
   const o=cur();if(o)plain();
   if(o&&app.cur!=id&&blank(o))kill(app.cur); // drop never-saved empty notes, and blank days you only flicked past
-  app.cur=store.cur=id;const n=cur();if(n.f)store.curf=n.f;load(n);head();view(0);app.save();
+  app.cur=store.cur=id;hpush(id);const n=cur();if(n.f)store.curf=n.f;load(n);head();view(0);app.save();
 }
 const blank=n=>!n.f&&(!n.t.trim()||/^# \d{4}-\d\d-\d\d\s*$/.test(n.t)); // nothing written yet
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,5);
@@ -837,7 +847,7 @@ function heading(n){ // big serif date (or title) above the page
   const d=new Date(+t.slice(0,4),t.slice(5,7)-1,+t.slice(8,10)),f=o=>d.toLocaleDateString(undefined,o);
   return`<small>${esc(f({month:'long',year:'numeric'}))}</small><span>${esc(f({weekday:'long'}))} ${d.getDate()}</span>`;
 }
-function head(){$('#t').innerHTML=heading(cur());document.title=label(cur());$('#pg').hidden=!DT.test(app.title(cur()));paint();upd();strip();toc();mentions();$('#bpin').textContent=cur().p?'★':'☆'}
+function head(){$('#t').innerHTML=heading(cur());document.title=label(cur());$('#pg').hidden=!DT.test(app.title(cur()));paint();upd();strip();toc();mentions();$('#bpin').textContent=cur().p?'★':'☆';$('#hb').classList.toggle('off',hp<1);$('#hf').classList.toggle('off',hp>=hist.length-1)}
 let tm;
 function sync(){const n=cur();n.t=mask(ed.value);n.m=Date.now();dirty.add(app.cur);head();clearTimeout(tm);tm=setTimeout(app.save,300)}
 let pt;
@@ -904,8 +914,8 @@ function ctx(el,fn){
 const HIDE=new Set(['notebooks','info','new','pin','delete','sync book','page width','colors','folder','settings','preview']);
 function moreItems(){
   const n=cur(),w=matchMedia('(max-width:640px)').matches;
-  return[['preview',app.cmds.preview],...(w?[['new',app.cmds.new],[n.p?'unpin':'pin',app.cmds.pin],['delete',app.cmds.delete],['info',()=>ipToggle()],['sync book',app.cmds['sync book']]]:[]),
-    ['settings',app.cmds.settings],...Object.entries(app.cmds).filter(([k])=>!HIDE.has(k))];
+  return[['preview',app.cmds.preview],...(w?[['new',app.cmds.new],[n.p?'unpin':'pin',app.cmds.pin],['sync book',app.cmds['sync book']]]:[]),
+    ['info',()=>ipToggle()],['delete',app.cmds.delete],['settings',app.cmds.settings],...Object.entries(app.cmds).filter(([k])=>!HIDE.has(k))];
 }
 ctx(bar,(e,x,y)=>app.menu(x,y,moreItems()));
 let lt=0,dbl=0; // double-tap the title bar: straight back to today
@@ -916,7 +926,7 @@ addEventListener('pointerdown',e=>{
 bar.onclick=e=>{if(dbl)return dbl=0;if(bar.lp)return bar.lp=0;pal()};
 for(const[b,d]of[['#pp',-1],['#pn',1]])$(b).onclick=e=>{e.stopPropagation();turn(d)};
 $('#more').onclick=e=>{e.stopPropagation();const r=e.target.getBoundingClientRect();app.menu(r.left,r.bottom,moreItems())};
-for(const[b,f]of[['#binfo',()=>ipToggle()],['#bsync',()=>app.cmds['sync book']()],['#bnew',()=>app.cmds.new()],['#bpin',()=>{togglePin(cur());head()}],['#bdel',()=>rm(app.cur)]])
+for(const[b,f]of[['#hb',()=>hgo(-1)],['#hf',()=>hgo(1)],['#bsync',()=>app.cmds['sync book']()],['#bnew',()=>app.cmds.new()],['#bpin',()=>{togglePin(cur());head()}]])
   $(b).onclick=e=>{e.stopPropagation();f()};
 
 // ---- switcher / command palette
@@ -970,6 +980,10 @@ ctx(L,(e,x,y)=>{
 addEventListener('keydown',e=>{
   const m=e.ctrlKey||e.metaKey;
   if(m&&e.key=='k'){e.preventDefault();pal()}
+  else if(m&&e.altKey&&(e.key=='ArrowLeft'||e.key=='ArrowRight')){e.preventDefault();hgo(e.key=='ArrowLeft'?-1:1)}
+  else if(m&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()=='n'){e.preventDefault();app.cmds.new()} // browsers keep Ctrl+N in a normal tab; works in the installed app
+  else if(m&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()=='m'){e.preventDefault();rm(app.cur)}
+  else if(m&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()=='i'){e.preventDefault();ipToggle()}
   else if(!BK.hidden&&P.hidden&&(e.altKey&&/^Arrow(Left|Right|Down)$/.test(e.key)||e.key=='Enter')){e.preventDefault();bkKey(e.key=='ArrowLeft'?-1:e.key=='ArrowRight'?1:0)} // inside the book: along, or open
   else if(e.altKey&&(e.key=='ArrowLeft'||e.key=='ArrowRight')){e.preventDefault();turn(e.key=='ArrowLeft'?-1:1,e.shiftKey)}
   else if(e.altKey&&e.key=='ArrowDown'){e.preventDefault();today()} // home
@@ -1194,7 +1208,7 @@ Just type. The first line is the title. Everything saves itself.
 - **Tap the title** (or Ctrl+K) to jump between notes or create one
 - Type > in that box to run commands
 - Right-click / long-press the title or a note for a menu
-- Ctrl+E previews; tap the preview to go back to editing
+- Ctrl+E previews; tap the preview to go back to editing. Ctrl+N new page, Ctrl+M delete (asks first), Ctrl+I info, Ctrl+Alt+←/→ back and forward, Alt+←/→ previous and next day, Alt+↓ today, Alt+↑ the notebook
 - Link notes with double square brackets, like [[Welcome]]. Add |alias or #Heading inside them. Ctrl+click a link (or tap the open button) to follow it
 - A --- block at the top is frontmatter: aliases and tags there are understood. Type #tag in the switcher to find notes by tag
 - Checkboxes toggle in preview
